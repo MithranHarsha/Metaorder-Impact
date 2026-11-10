@@ -1,0 +1,37 @@
+# Binance public aggTrades. Source: data.binance.vision, no API key.
+# Day boundaries are UTC because crypto trades 24/7.
+
+market: spot          # spot | usdm_futures
+symbols:
+  primary: [BTCUSDT]
+  secondary: [ETHUSDT]
+  thin: []            # not chosen yet; watch for wash trading on thin pairs
+date_range:
+  start: ""           # YYYY-MM-DD
+  end: ""
+
+download:
+  verify_checksum: true   # every archive ships a .CHECKSUM companion
+  cache_dir: data/raw
+
+parsing:
+  # A taker sweeping several levels appears as several aggTrades sharing one
+  # timestamp. Merging reconstructs the actual market order, which is the unit
+  # the paper's algorithm consumes. Both settings get tested (plan s3 DECISION).
+  merge: merge_same_timestamp_same_side   # or keep_raw
+  # Timestamp unit is detected from magnitude, never assumed: spot switched
+  # from ms to us during 2025.
+
+filters:
+  min_children: 2
+  min_duration_s: 30.0    # read off the paper's Fig. 3
+
+mapping:
+  n_traders: 20
+  freq: homogeneous
+  alpha: 2.0
+
+fit:
+  n_bins: 20
+  n_boot: 500
+  seed: 0

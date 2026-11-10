@@ -1,0 +1,39 @@
+# Simulator A: propagator market with ground-truth metaorders.
+# Mirrors impact::sim::PropagatorParams. Committed alongside results so every
+# number is traceable to the parameters that produced it.
+
+kernel:
+  G0: 1.0e-4
+  l0: 1.0
+  # delta_true = 1 - beta for an ISOLATED metaorder. In a full tape the oracle
+  # exponent must be measured, not assumed - see notes/method.md s7.
+  beta: 0.5
+  psi: 0.0            # sign-only impact to start; raise as a robustness check
+
+noise:
+  sigma_xi: 1.0e-4    # exogenous news, so volatility is not purely trade-driven
+
+flow:
+  noise_rate: 1.0
+  metaorder_rate: 0.01
+  child_tail_mu: 1.5
+  child_min: 2
+  child_max: 10000
+  phi_min: 0.01
+  phi_max: 0.3
+  vol_log_mean: 0.0
+  vol_log_sd: 1.0
+
+sessions:
+  n_days: 100
+  trades_per_day: 100000
+
+seed: 0
+
+# Sweep: the point of the project is recovery across a range of truths.
+validation_grid:
+  beta: [0.3, 0.4, 0.5, 0.6, 0.7]
+  seeds: [0, 1, 2, 3, 4]
+  n_traders: [4, 10, 20, 40]
+  freq: [homogeneous, power_law]
+  alpha: [2.0]

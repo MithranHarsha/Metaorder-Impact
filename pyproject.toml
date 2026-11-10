@@ -1,0 +1,25 @@
+# The numerical pipeline is C++ (see CMakeLists.txt). Python exists here only to
+# draw figures from the CSV/JSON that the C++ binaries write.
+[project]
+name = "metaorder-impact-figures"
+version = "0.1.0"
+description = "Figure scripts for the metaorder-impact C++ pipeline."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "matplotlib",
+]
+
+[dependency-groups]
+dev = ["ruff", "pre-commit"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+src = ["scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY"]
