@@ -7,25 +7,55 @@ C++ and is in a file under `results/`.
 
 Every figure is produced by a script, never by hand in a notebook.
 
+```sh
+python scripts/make_figures.py --results results --out figures
+```
+
+A figure whose input file is missing is skipped with a message rather than
+drawn from whatever happens to be lying around. CI redraws all of them from the
+committed CSVs on every push, so the results and the scripts cannot drift apart
+without the build going red.
+
 ## Contract
 
-The binaries write, and these scripts read:
-
-| File | Written by | Columns / keys |
+| File | Written by | Holds |
 |---|---|---|
-| `results/validation.json` | `run_validation` | per (beta, seed, N, F): `delta`, `delta_lo`, `delta_hi`, `Y`, `n_obs`, `n_days`, arm = `oracle`\|`reconstructed` |
-| `results/impact_curve_<arm>_<tag>.csv` | `run_validation`, `run_binance` | `x_mean,y_mean,count` - binned Q/V_D vs I/sigma_D |
-| `results/profile_<tag>.csv` | both | `z,mean_I,stderr_I,count` - execution profile and post-execution decay |
-| `results/real_table.json` | `run_binance` | per (symbol, market): `delta`, CIs, `Y`, period, filters |
+| `validation.csv` / `.json` | `run_validation` | oracle against reconstruction over a range of true exponents, both volume regimes |
+| `curve_<arm>_<regime>.csv` | `run_validation` | `x_mean,y_mean,count` - the binned impact law itself |
+| `latent.csv` | `run_latent` | the same comparison under both market mechanisms, on one order flow |
+| `identification_grid.csv` | `run_identification` | every (true exponent, N, frequency law) cell, with what the reconstruction reports |
+| `prefactor_tuning.csv` | `run_identification` | the N the published tuning step selects, and the exponent it delivers |
+| `identification_strictness.csv` | `run_identification` | how far apart two true exponents can be while the anonymous output still looks the same |
+| `identification_pairs.csv` | `run_identification` | the pairs themselves |
+| `psi.csv` | `run_psi` | the study repeated with impact scaling with trade size |
+| `estimators.csv` | `run_estimators` | the same observations fitted four ways |
+| `eiv.csv` | `run_estimators` | the attenuation correction, against the count-based reference |
+| `nulls.csv` | `run_checks` | mean impact and its t statistic on each null tape |
+| `profile_{execution,decay}_<arm>.csv` | `run_checks` | `z,mean_I,stderr_I,count` |
+| `profile_summary.csv` | `run_checks` | the concavity exponent and what survives to four durations |
+| `identity_shuffle.csv` | `run_checks` | invented identities against permuted real ones |
 
-## Planned figures
+## Figures
 
-- `plot_validation.py` -> Fig 1, the main figure: recovered delta vs true delta,
-  oracle and reconstruction as separate series, bootstrap error bars, y = x
-  reference line.
-- `plot_impact.py` -> Fig 2: I/sigma vs Q/V on log-log axes, oracle vs
-  reconstructed. Also reused for the real-data version later.
-- `plot_sensitivity.py` -> Fig 3: recovered delta against N and F.
-- `plot_profile.py` -> Fig 4: impact during execution and decay afterwards.
+| Script output | Shows |
+|---|---|
+| `fig1_recovery` | the main one: reported exponent against true exponent, with the diagonal |
+| `fig2_impact_curves` | the impact law on log-log axes, oracle against reconstructed |
+| `fig3_n_dependence` | the reported exponent against N, with the truth |
+| `fig4_psi` | where the bias goes away |
+| `fig5_nulls` | the three nulls |
+| `fig6_profiles` | impact during execution and after it |
+| `fig7_mechanism` | one order flow, priced two ways |
+| `fig8_tuning` | what the prefactor-tuning step delivers, and why it usually cannot be satisfied |
+| `fig9_estimators` | how much of the gap belongs to the binning |
+| `fig10_identifiability` | how loosely anonymous data pins the exponent down |
+| `fig11_identity_shuffle` | invented identities against permuted real ones |
 
-Not written yet: they land with the numbers they plot.
+## Style
+
+`style.py` holds the shared look. Three categorical colours, assigned in a fixed
+order and checked for colour-vision separation rather than picked by eye; one
+hue light-to-dark where the thing being shown is a magnitude; a recessive grid;
+and a direct label wherever a series colour is too light to carry identity on
+its own. Guides like `y = x` are grey, never a series colour, so they cannot be
+mistaken for data.
