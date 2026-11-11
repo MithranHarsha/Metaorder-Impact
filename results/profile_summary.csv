@@ -1,0 +1,3 @@
+arm,execution_concavity,peak_mean_I,decay_at_z2,decay_at_zmax,decay_fraction_kept,n_execution_points,n_decay_points
+oracle,0.4074645458,0.06534702657,0.014400842,0.009912746743,0.1516939219,16,16
+reconstructed,0.7099894952,0.05547167561,0.02745064393,0.01834841963,0.3307709642,16,16
