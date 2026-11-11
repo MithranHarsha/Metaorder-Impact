@@ -5,6 +5,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 namespace impact {
@@ -83,7 +84,10 @@ std::vector<double> draw_cumulative(std::mt19937_64& rng, const MappingParams& p
 }  // namespace
 
 
-std::vector<Metaorder> oracle_metaorders(const Tape& tape) {
+std::vector<Metaorder> oracle_metaorders(const Tape& tape, ChildIndices* const children) {
+  if (children != nullptr) {
+    children->clear();
+  }
   if (tape.empty()) {
     return {};
   }
@@ -99,6 +103,12 @@ std::vector<Metaorder> oracle_metaorders(const Tape& tape) {
   const auto n_ids = static_cast<std::size_t>(max_id) + 1;
   std::vector<Metaorder> built(n_ids);
   std::vector<bool> seen(n_ids, false);
+  // Child index lists cost more than the metaorders themselves, so they are
+  // only built when a caller actually needs to walk inside a metaorder.
+  std::vector<Children> per_id;
+  if (children != nullptr) {
+    per_id.resize(n_ids);
+  }
 
   for (std::size_t i = 0; i < tape.size(); ++i) {
     const auto& trade = tape[i];
@@ -117,6 +127,9 @@ std::vector<Metaorder> oracle_metaorders(const Tape& tape) {
     mo.last_index = static_cast<std::int64_t>(i);
     mo.Q += trade.qty;
     ++mo.n_children;
+    if (children != nullptr) {
+      per_id[id].push_back(static_cast<std::int64_t>(i));
+    }
   }
 
   std::vector<Metaorder> out;
@@ -154,9 +167,62 @@ std::vector<Metaorder> oracle_metaorders(const Tape& tape) {
     mo.crosses_day = tape[last].day != tape[first].day;
 
     out.push_back(mo);
+    if (children != nullptr) {
+      children->push_back(std::move(per_id[id]));
+    }
   }
 
   return out;
+}
+
+std::vector<std::int32_t> shuffled_true_labels(const Tape& tape, const std::uint64_t seed,
+                                               std::int32_t* const n_labels) {
+  std::vector<std::int32_t> ids(tape.size(), -1);
+  std::int32_t widest = 0;
+  if (tape.empty()) {
+    if (n_labels != nullptr) {
+      *n_labels = 1;
+    }
+    return ids;
+  }
+
+  std::mt19937_64 rng(seed == 0 ? 0x2545f4914f6cdd1dULL : seed);
+  std::unordered_map<std::int64_t, std::int32_t> dense;
+  std::vector<std::int32_t> labels;
+
+  for (const auto& span : day_spans(tape)) {
+    dense.clear();
+    labels.clear();
+    labels.reserve(span.end - span.begin);
+    std::int32_t next = 0;
+
+    for (std::size_t i = span.begin; i < span.end; ++i) {
+      if (tape[i].true_metaorder == kNoMetaorder) {
+        // A noise trade is its own owner: one trade, one identity. Keeping them
+        // in the pool is what makes the permuted frequency distribution the
+        // real one rather than the metaorders-only one.
+        labels.push_back(next++);
+        continue;
+      }
+      const auto [it, inserted] = dense.try_emplace(tape[i].true_metaorder, next);
+      if (inserted) {
+        ++next;
+      }
+      labels.push_back(it->second);
+    }
+
+    // Owner labels are permuted; times, signs, sizes and prices are untouched.
+    std::shuffle(labels.begin(), labels.end(), rng);
+    for (std::size_t k = 0; k < labels.size(); ++k) {
+      ids[span.begin + k] = labels[k];
+    }
+    widest = std::max(widest, next);
+  }
+
+  if (n_labels != nullptr) {
+    *n_labels = std::max(widest, 1);
+  }
+  return ids;
 }
 
 std::vector<std::int32_t> assign_trader_ids(const Tape& tape, const MappingParams& params) {
@@ -252,9 +318,12 @@ std::vector<std::int32_t> assign_trader_ids(const Tape& tape, const MappingParam
 }
 
 std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int32_t>& trader_ids,
-                                   const MappingParams& params) {
+                                   const MappingParams& params, ChildIndices* const children) {
   if (trader_ids.size() != tape.size()) {
     throw std::invalid_argument("reconstruct: trader_ids must be one per trade");
+  }
+  if (children != nullptr) {
+    children->clear();
   }
   std::vector<Metaorder> out;
   if (tape.empty()) {
@@ -272,6 +341,7 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
     std::size_t last = 0;
     std::int64_t n_children = 0;
     double Q = 0.0;
+    Children indices{};  ///< only filled when the caller asked for them
   };
 
   std::int64_t next_id = 0;
@@ -285,6 +355,7 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
     // after the last child, so both neighbours have to exist on the tape. A run
     // opening the tape or closing it is unusable, exactly as for the oracle.
     if (run.first == 0 || run.last + 1 >= tape.size()) {
+      run.indices.clear();
       return;
     }
 
@@ -304,6 +375,10 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
     const auto span = static_cast<double>(run.last - run.first + 1);
     mo.phi = span > 0.0 ? static_cast<double>(run.n_children) / span : 0.0;
     out.push_back(mo);
+    if (children != nullptr) {
+      children->push_back(std::move(run.indices));
+    }
+    run.indices.clear();
   };
 
   const auto n = static_cast<std::int32_t>(params.n_traders);
@@ -333,9 +408,15 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
         run.last = i;
         ++run.n_children;
         run.Q += tape[i].qty;
+        if (children != nullptr) {
+          run.indices.push_back(static_cast<std::int64_t>(i));
+        }
       } else {
         close(run);
-        run = Run{true, tape[i].sign, i, i, 1, tape[i].qty};
+        run = Run{true, tape[i].sign, i, i, 1, tape[i].qty, {}};
+        if (children != nullptr) {
+          run.indices.push_back(static_cast<std::int64_t>(i));
+        }
       }
     }
     for (auto& run : open) {
@@ -367,10 +448,16 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
         run.last = i;
         ++run.n_children;
         run.Q += tape[i].qty;
+        if (children != nullptr) {
+          run.indices.push_back(static_cast<std::int64_t>(i));
+        }
       } else {
         close(run);
-        run = Run{true, tape[i].sign, i, i, 1, tape[i].qty};
+        run = Run{true, tape[i].sign, i, i, 1, tape[i].qty, {}};
         current_trader = trader;
+        if (children != nullptr) {
+          run.indices.push_back(static_cast<std::int64_t>(i));
+        }
       }
     }
     close(run);

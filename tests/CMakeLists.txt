@@ -17,6 +17,8 @@ add_executable(impact_tests
   test_propagator.cpp
   test_oracle_recovery.cpp
   test_reconstruct.cpp
+  test_latent_book.cpp
+  test_measurement.cpp
 )
 target_link_libraries(impact_tests PRIVATE impact GTest::gtest_main)
 

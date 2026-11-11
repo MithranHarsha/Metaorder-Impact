@@ -91,11 +91,22 @@ TEST(Io, JsonEscape) {
 // What is still stubbed fails loudly rather than returning plausible zeros.
 // Entries come off this list as each piece lands.
 TEST(Unimplemented, StubsThrow) {
-  const impact::Tape tape;
-  // static_cast<void> discards the [[nodiscard]] results; the throw is the point.
-  EXPECT_THROW(static_cast<void>(impact::execution_profile(tape, {}, {}, 10)), std::logic_error);
+  // static_cast<void> discards the [[nodiscard]] result; the throw is the point.
   EXPECT_THROW(static_cast<void>(impact::data::detect_time_unit(1700000000000)),
                std::logic_error);
+}
+
+// A profile measurement needs the child-index list that built the metaorders,
+// and saying so is better than silently measuring nothing.
+TEST(Profiles, RejectMismatchedChildren) {
+  const impact::Tape tape;
+  const std::vector<impact::Metaorder> one(1);
+  const impact::ChildIndices none;
+  const std::vector<impact::DayStats> days;
+  EXPECT_THROW(static_cast<void>(impact::execution_profile(tape, one, none, days, {})),
+               std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(impact::decay_profile(tape, one, none, days, {})),
+               std::invalid_argument);
 }
 
 // Defaults are part of the method, not arbitrary: they come from the paper.
@@ -110,7 +121,11 @@ TEST(Defaults, MatchThePaper) {
   EXPECT_EQ(f.min_children, 2) << "Algorithm 1 returns metaorders with >1 child order";
 
   const impact::sim::PropagatorParams p;
-  EXPECT_DOUBLE_EQ(p.psi, 0.0) << "the primary arm is sign-only impact";
+  EXPECT_DOUBLE_EQ(p.psi, 0.0) << "the primary arm is sign-only impact; run_psi covers psi = 1";
+
+  const impact::FitConfig fit;
+  EXPECT_EQ(fit.estimator, impact::Estimator::BinnedLogLog)
+      << "the default has to be the published recipe, so the comparison is against it";
 }
 
 }  // namespace

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <impact/sim/flow.hpp>
 #include <impact/types.hpp>
 
 #include <cstdint>
@@ -23,29 +24,19 @@ namespace impact::sim {
 /// metaorder running at the same time, and that superposition may pull the
 /// exponent somewhere else entirely. The oracle exponent must therefore be
 /// MEASURED on each tape, never assumed from beta. See notes/method.md s7.
-/// How a metaorder spreads its child orders over its execution.
-enum class ChildSchedule {
-  /// Exponential gaps at rate phi * trade_rate. Each child competes with the
-  /// rest of the flow as an independent Poisson stream, so the chance the very
-  /// next trade on the tape belongs to the same metaorder is phi. This is what
-  /// gives the sign series realistic short-lag autocorrelation, and it is the
-  /// default.
-  Poisson,
-  /// Exact gaps of 1/(phi * trade_rate) seconds - a metronome. This is the
-  /// idealisation isolated_peak_impact() assumes, so it is useful for
-  /// validating the price machinery, but it suppresses lag-1 sign correlation
-  /// almost to zero: with deterministic spacing a metaorder practically never
-  /// trades twice in a row, because the gap has to contain zero Poisson
-  /// arrivals from everybody else.
-  Deterministic,
-};
-
 struct PropagatorParams {
   // --- Kernel ---
   double G0 = 1.0e-4;
   double l0 = 1.0;
   double beta = 0.5;
-  double psi = 0.0;  ///< volume exponent; 0 = sign-only impact
+
+  /// Volume exponent. 0 is sign-only impact, where a metaorder's price effect
+  /// depends on how many child orders it sent and not on how big they were.
+  /// That is the cleanest way to read the kernel exponent off the tape, and it
+  /// is also the setting under which a volume-based size variable carries
+  /// measurement error - so the study is run at psi = 1 as well, and the
+  /// difference between the two is itself a result. See notes/findings.md s2a.
+  double psi = 0.0;
 
   /// The kernel is truncated at this many trade lags. Power-law kernels with
   /// beta < 1 have a non-summable tail, so some cutoff is unavoidable; what
@@ -58,49 +49,55 @@ struct PropagatorParams {
   // --- Exogenous noise, so volatility is not purely trade-driven ---
   double sigma_xi = 1.0e-5;  ///< per-trade std of the news term
 
-  // --- Order flow ---
-  /// Total trade rate on the tape, per second. Noise-trader arrivals are set to
-  /// whatever is left after metaorder children, so the realised total rate
-  /// matches this in expectation and a metaorder's participation rate means
-  /// what it says.
+  // --- Order flow. Mirrors FlowParams; flow() packages it up. ---
   double trade_rate = 1.0;
-  double metaorder_rate = 0.1;  ///< metaorder starts per second (Poisson)
-  double child_tail_mu = 1.5;   ///< P(N > n) ~ n^-mu, truncated Pareto
+  double metaorder_rate = 0.1;
+  double child_tail_mu = 1.5;
   std::int64_t child_min = 2;
   std::int64_t child_max = 10000;
-  double phi_min = 0.01;  ///< participation rate drawn U(phi_min, phi_max)
+  double phi_min = 0.01;
   double phi_max = 0.30;
   ChildSchedule child_schedule = ChildSchedule::Poisson;
-  double vol_log_mean = 0.0;  ///< lognormal volumes, for children and noise alike
+  double vol_log_mean = 0.0;
   double vol_log_sd = 1.0;
 
   // --- Sessions ---
   std::int32_t n_days = 50;
-  double seconds_per_day = 86400.0;  ///< crypto trades 24/7; UTC days
+  double seconds_per_day = 86400.0;
 
   double initial_price = 100.0;
   std::uint64_t seed = 0;
+
+  /// The flow half of these parameters, for the shared generator. Simulator B
+  /// takes the same struct, so one seed produces one order flow and the two
+  /// simulators differ only in how it is priced.
+  [[nodiscard]] FlowParams flow() const {
+    FlowParams f;
+    f.trade_rate = trade_rate;
+    f.metaorder_rate = metaorder_rate;
+    f.child_tail_mu = child_tail_mu;
+    f.child_min = child_min;
+    f.child_max = child_max;
+    f.phi_min = phi_min;
+    f.phi_max = phi_max;
+    f.child_schedule = child_schedule;
+    f.vol_log_mean = vol_log_mean;
+    f.vol_log_sd = vol_log_sd;
+    f.n_days = n_days;
+    f.seconds_per_day = seconds_per_day;
+    f.seed = seed;
+    return f;
+  }
 };
 
-/// Diagnostics from a run. Worth recording next to any fit: the realised
-/// metaorder share of flow is the quantity that decides whether the
-/// superposition problem above actually bites.
-struct SimSummary {
-  std::int64_t n_trades = 0;
-  std::int64_t n_metaorders = 0;      ///< planted, including any truncated at the horizon
-  std::int64_t n_child_trades = 0;
-  double child_fraction = 0.0;        ///< child trades / all trades
-  double noise_rate = 0.0;            ///< derived noise-trader arrival rate
-  double expected_children = 0.0;     ///< E[n] of the truncated Pareto
-};
+/// Alias kept so callers that only ever wanted the flow diagnostics do not have
+/// to care that the generator moved.
+using SimSummary = FlowSummary;
 
-/// Mean number of child orders per metaorder, E[n], for the truncated Pareto
-/// implied by `child_tail_mu`, `child_min` and `child_max`.
+/// E[n] of the truncated Pareto child count.
 [[nodiscard]] double expected_children(const PropagatorParams& params);
 
-/// Noise-trader arrival rate implied by the parameters:
-/// trade_rate - metaorder_rate * E[n]. Negative means the metaorders alone
-/// would exceed the requested total trade rate, which simulate() rejects.
+/// trade_rate - metaorder_rate * E[n]; negative is rejected by simulate().
 [[nodiscard]] double implied_noise_rate(const PropagatorParams& params);
 
 /// Fill `tape[i].price` with the propagator price path implied by `params`,

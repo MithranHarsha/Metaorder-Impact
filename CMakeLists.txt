@@ -19,6 +19,8 @@ add_library(impact
   src/reconstruct.cpp
   src/measure.cpp
   src/estimate.cpp
+  src/nulls.cpp
+  src/sim/flow.cpp
   src/sim/propagator.cpp
   src/sim/latent_book.cpp
   src/data/binance.cpp
@@ -35,7 +37,7 @@ target_compile_options(impact PRIVATE
 # Fast math is deliberately NOT enabled: reproducibility across seeds and
 # platforms matters more than the last few percent of speed.
 
-foreach(app run_validation run_binance)
+foreach(app run_validation run_latent run_identification run_psi run_estimators run_checks run_binance)
   add_executable(${app} apps/${app}.cpp)
   target_link_libraries(${app} PRIVATE impact)
 endforeach()

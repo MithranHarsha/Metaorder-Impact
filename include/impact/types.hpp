@@ -54,4 +54,18 @@ struct Metaorder {
 
 using Tape = std::vector<Trade>;
 
+/// Tape indices of one metaorder's own child trades, ascending.
+using Children = std::vector<std::int64_t>;
+
+/// Parallel to a vector of metaorders: `children[k]` lists the tape indices
+/// belonging to `metaorders[k]`.
+///
+/// A Metaorder records only its first and last index, which is all the
+/// square-root fit needs. Following impact *during* execution needs the trades
+/// in between, and for a reconstructed metaorder those are not recoverable from
+/// the endpoints - the run's own trades are interleaved with everybody else's.
+/// So both builders can hand this back on request, and the profile measurements
+/// take it as an argument rather than trying to rediscover it.
+using ChildIndices = std::vector<Children>;
+
 }  // namespace impact

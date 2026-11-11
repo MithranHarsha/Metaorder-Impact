@@ -125,6 +125,88 @@ bool wls_loglog(const std::vector<Bin>& bins, double& delta, double& prefactor,
   return true;
 }
 
+/// Is this observation inside the requested fit window?
+bool in_window(const Observation& o, const FitConfig& cfg) {
+  if (!(o.x > 0.0)) {
+    return false;
+  }
+  if (cfg.x_min > 0.0 && o.x < cfg.x_min) {
+    return false;
+  }
+  if (cfg.x_max > 0.0 && o.x > cfg.x_max) {
+    return false;
+  }
+  return true;
+}
+
+/// Sufficient statistics for a log-log least squares over raw observations.
+/// A session contributes a fixed five numbers, so a bootstrap replicate costs
+/// one pass over the sessions rather than one pass over the observations.
+struct LogLogStats {
+  double w = 0.0;
+  double sx = 0.0;
+  double sy = 0.0;
+  double sxx = 0.0;
+  double sxy = 0.0;
+  std::int64_t count = 0;
+
+  void add(const Observation& o) {
+    const double lx = std::log(o.x);
+    const double ly = std::log(o.y);
+    w += 1.0;
+    sx += lx;
+    sy += ly;
+    sxx += lx * lx;
+    sxy += lx * ly;
+    ++count;
+  }
+
+  void add(const LogLogStats& other) {
+    w += other.w;
+    sx += other.sx;
+    sy += other.sy;
+    sxx += other.sxx;
+    sxy += other.sxy;
+    count += other.count;
+  }
+};
+
+bool solve_loglog(const LogLogStats& s, double& delta, double& prefactor) {
+  if (s.count < 2 || !(s.w > 0.0)) {
+    return false;
+  }
+  const double denom = s.w * s.sxx - s.sx * s.sx;
+  if (std::abs(denom) < 1e-300) {
+    return false;
+  }
+  delta = (s.w * s.sxy - s.sx * s.sy) / denom;
+  prefactor = std::exp((s.sy - delta * s.sx) / s.w);
+  return true;
+}
+
+/// Golden-section search for the delta minimising the residual sum of squares
+/// of y = Y x^delta, with Y in closed form at each delta. `sse` returns the
+/// error and the implied prefactor.
+template <typename Sse>
+std::pair<double, double> minimise_sse(const Sse& sse) {
+  double a = -0.5;
+  double b = 2.5;
+  const double inv_phi = 0.6180339887498949;
+  double c = b - (b - a) * inv_phi;
+  double d = a + (b - a) * inv_phi;
+  for (int i = 0; i < 200 && (b - a) > 1e-10; ++i) {
+    if (sse(c).first < sse(d).first) {
+      b = d;
+    } else {
+      a = c;
+    }
+    c = b - (b - a) * inv_phi;
+    d = a + (b - a) * inv_phi;
+  }
+  const double delta = 0.5 * (a + b);
+  return {delta, sse(delta).second};
+}
+
 double percentile(std::vector<double>& v, const double p) {
   if (v.empty()) {
     return std::numeric_limits<double>::quiet_NaN();
@@ -173,9 +255,8 @@ Fit fit_loglog(const std::vector<Bin>& bins) {
 
 Fit fit_nonlinear(const std::vector<Bin>& bins) {
   // For a fixed delta the prefactor is linear, so Y has a closed form and only
-  // delta needs searching. Golden section over a bracket wide enough to contain
-  // both the square root and the linear answer, with no log transform - so bins
-  // with a negative mean impact still count, unlike the log-log fit.
+  // delta needs searching. No log transform, so bins with a negative mean
+  // impact still count, unlike the log-log fit.
   const auto sse = [&bins](const double delta) {
     double num = 0.0;
     double den = 0.0;
@@ -201,24 +282,7 @@ Fit fit_nonlinear(const std::vector<Bin>& bins) {
     return std::pair{err, y_hat};
   };
 
-  double a = -0.5;
-  double b = 2.5;
-  const double inv_phi = 0.6180339887498949;
-  double c = b - (b - a) * inv_phi;
-  double d = a + (b - a) * inv_phi;
-  for (int i = 0; i < 200 && (b - a) > 1e-10; ++i) {
-    if (sse(c).first < sse(d).first) {
-      b = d;
-    } else {
-      a = c;
-    }
-    c = b - (b - a) * inv_phi;
-    d = a + (b - a) * inv_phi;
-  }
-
-  const double delta = 0.5 * (a + b);
-  const auto [err, y_hat] = sse(delta);
-  (void)err;
+  const auto [delta, y_hat] = minimise_sse(sse);
 
   Fit fit;
   fit.delta = delta;
@@ -233,9 +297,210 @@ Fit fit_nonlinear(const std::vector<Bin>& bins) {
   return fit;
 }
 
+Fit fit_unbinned_loglog(const std::vector<Observation>& obs, const FitConfig& cfg) {
+  LogLogStats stats;
+  for (const auto& o : obs) {
+    if (in_window(o, cfg) && o.y > 0.0) {
+      stats.add(o);
+    }
+  }
+  Fit fit;
+  if (!solve_loglog(stats, fit.delta, fit.Y)) {
+    throw std::runtime_error("fit_unbinned_loglog: fewer than two observations with y > 0");
+  }
+  fit.n_obs = stats.count;
+  fit.delta_lo = fit.delta;
+  fit.delta_hi = fit.delta;
+  fit.Y_lo = fit.Y;
+  fit.Y_hi = fit.Y;
+  return fit;
+}
+
+Fit fit_unbinned_nls(const std::vector<Observation>& obs, const FitConfig& cfg) {
+  std::vector<double> xs;
+  std::vector<double> ys;
+  xs.reserve(obs.size());
+  ys.reserve(obs.size());
+  for (const auto& o : obs) {
+    if (in_window(o, cfg)) {
+      xs.push_back(o.x);
+      ys.push_back(o.y);
+    }
+  }
+  if (xs.size() < 2) {
+    throw std::runtime_error("fit_unbinned_nls: fewer than two observations in the fit range");
+  }
+
+  const auto sse = [&xs, &ys](const double delta) {
+    double num = 0.0;
+    double den = 0.0;
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+      const double xd = std::pow(xs[i], delta);
+      num += xd * ys[i];
+      den += xd * xd;
+    }
+    const double y_hat = den > 0.0 ? num / den : 0.0;
+    double err = 0.0;
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+      const double r = ys[i] - y_hat * std::pow(xs[i], delta);
+      err += r * r;
+    }
+    return std::pair{err, y_hat};
+  };
+
+  const auto [delta, y_hat] = minimise_sse(sse);
+
+  Fit fit;
+  fit.delta = delta;
+  fit.Y = y_hat;
+  fit.delta_lo = delta;
+  fit.delta_hi = delta;
+  fit.Y_lo = y_hat;
+  fit.Y_hi = y_hat;
+  fit.n_obs = static_cast<std::int64_t>(xs.size());
+  return fit;
+}
+
+EivCorrection correct_attenuation(const std::vector<Observation>& obs, const double delta_raw,
+                                  const double vol_log_sd) {
+  EivCorrection out;
+  out.delta_raw = delta_raw;
+  out.delta_corrected = delta_raw;
+
+  const double relative_variance = std::exp(vol_log_sd * vol_log_sd) - 1.0;
+  double sum_lx = 0.0;
+  double sum_lx_sq = 0.0;
+  double sum_tau = 0.0;
+  std::int64_t count = 0;
+  for (const auto& o : obs) {
+    if (!(o.x > 0.0) || o.n_children < 1) {
+      continue;
+    }
+    const double lx = std::log(o.x);
+    sum_lx += lx;
+    sum_lx_sq += lx * lx;
+    sum_tau += relative_variance / static_cast<double>(o.n_children);
+    ++count;
+  }
+  out.n_obs = count;
+  if (count < 2) {
+    return out;
+  }
+
+  const auto n = static_cast<double>(count);
+  const double mean = sum_lx / n;
+  out.var_log_x = std::max(0.0, sum_lx_sq / n - mean * mean);
+  out.tau2 = sum_tau / n;
+  if (!(out.var_log_x > 0.0) || out.tau2 >= out.var_log_x) {
+    // The proxy carries no usable signal at this sample: say so rather than
+    // dividing by something near zero and reporting a huge corrected slope.
+    out.reliability = out.var_log_x > 0.0 ? (out.var_log_x - out.tau2) / out.var_log_x : 0.0;
+    return out;
+  }
+  out.reliability = (out.var_log_x - out.tau2) / out.var_log_x;
+  out.delta_corrected = delta_raw / out.reliability;
+  // Below a reliability of about a fifth the division amplifies whatever noise
+  // is in the raw slope faster than it removes the attenuation, so the number
+  // is reported but flagged as not to be used. Reconstructed metaorders land
+  // here: they have two or three children each, so almost all of the spread in
+  // their size variable is measurement error.
+  out.usable = out.reliability >= 0.2;
+  return out;
+}
+
 Fit bootstrap_by_day(const std::vector<Observation>& obs, const FitConfig& cfg) {
   if (obs.empty()) {
     throw std::runtime_error("bootstrap_by_day: no observations");
+  }
+
+  std::int32_t max_day_index = 0;
+  for (const auto& o : obs) {
+    max_day_index = std::max(max_day_index, o.day);
+  }
+
+  if (cfg.estimator == Estimator::UnbinnedNls) {
+    // No per-session sufficient statistics exist for this one, so it comes back
+    // as a point estimate and the caller sees n_boot == 0 rather than a
+    // confidence interval that was never computed.
+    Fit fit = fit_unbinned_nls(obs, cfg);
+    std::vector<char> used(static_cast<std::size_t>(max_day_index) + 1, 0);
+    for (const auto& o : obs) {
+      if (in_window(o, cfg)) {
+        used[static_cast<std::size_t>(o.day)] = 1;
+      }
+    }
+    fit.n_days = std::count(used.begin(), used.end(), 1);
+    fit.n_boot = 0;
+    return fit;
+  }
+
+  if (cfg.estimator == Estimator::UnbinnedLogLog) {
+    const auto n_days_total = static_cast<std::size_t>(max_day_index) + 1;
+    std::vector<LogLogStats> per_day(n_days_total);
+    for (const auto& o : obs) {
+      if (in_window(o, cfg) && o.y > 0.0) {
+        per_day[static_cast<std::size_t>(o.day)].add(o);
+      }
+    }
+
+    std::vector<std::size_t> days;
+    for (std::size_t d = 0; d < n_days_total; ++d) {
+      if (per_day[d].count > 0) {
+        days.push_back(d);
+      }
+    }
+    if (days.empty()) {
+      throw std::runtime_error("bootstrap_by_day: no observations with y > 0 in the fit range");
+    }
+
+    const auto combine = [&](const std::vector<std::size_t>& chosen) {
+      LogLogStats total;
+      for (const std::size_t d : chosen) {
+        total.add(per_day[d]);
+      }
+      return total;
+    };
+
+    Fit fit;
+    if (!solve_loglog(combine(days), fit.delta, fit.Y)) {
+      throw std::runtime_error("bootstrap_by_day: unbinned log-log fit is singular");
+    }
+    for (const std::size_t d : days) {
+      fit.n_obs += per_day[d].count;
+    }
+    fit.n_days = static_cast<std::int64_t>(days.size());
+    fit.n_boot = cfg.n_boot;
+    fit.delta_lo = fit.delta;
+    fit.delta_hi = fit.delta;
+    fit.Y_lo = fit.Y;
+    fit.Y_hi = fit.Y;
+    if (cfg.n_boot <= 0) {
+      return fit;
+    }
+
+    std::mt19937_64 rng(cfg.seed == 0 ? 0xc0ffeeULL : cfg.seed);
+    std::uniform_int_distribution<std::size_t> pick(0, days.size() - 1);
+    std::vector<double> deltas;
+    std::vector<double> prefactors;
+    std::vector<std::size_t> chosen(days.size());
+    for (std::int32_t r = 0; r < cfg.n_boot; ++r) {
+      for (auto& d : chosen) {
+        d = days[pick(rng)];
+      }
+      double delta = 0.0;
+      double prefactor = 0.0;
+      if (solve_loglog(combine(chosen), delta, prefactor)) {
+        deltas.push_back(delta);
+        prefactors.push_back(prefactor);
+      }
+    }
+    if (deltas.size() >= 2) {
+      fit.delta_lo = percentile(deltas, 2.5);
+      fit.delta_hi = percentile(deltas, 97.5);
+      fit.Y_lo = percentile(prefactors, 2.5);
+      fit.Y_hi = percentile(prefactors, 97.5);
+    }
+    return fit;
   }
 
   const auto edges = bin_edges(obs, cfg);
@@ -244,11 +509,7 @@ Fit bootstrap_by_day(const std::vector<Observation>& obs, const FitConfig& cfg) 
   // Collapse each session into its own per-bin sums once. A bootstrap replicate
   // is then just adding up the sums of the sampled sessions - O(days * bins)
   // instead of re-binning millions of metaorders 500 times over.
-  std::int32_t max_day = 0;
-  for (const auto& o : obs) {
-    max_day = std::max(max_day, o.day);
-  }
-  const auto n_days_total = static_cast<std::size_t>(max_day) + 1;
+  const auto n_days_total = static_cast<std::size_t>(max_day_index) + 1;
 
   std::vector<Accumulator> per_day(n_days_total * n_bins);
   std::vector<char> day_used(n_days_total, 0);
@@ -291,8 +552,20 @@ Fit bootstrap_by_day(const std::vector<Observation>& obs, const FitConfig& cfg) 
     return finalise(acc);
   };
 
+  const bool nls = cfg.estimator == Estimator::BinnedNls;
+  const auto fit_bins = [nls](const std::vector<Bin>& bins, double& delta, double& prefactor) {
+    if (!nls) {
+      std::int64_t used = 0;
+      return wls_loglog(bins, delta, prefactor, used);
+    }
+    const Fit f = fit_nonlinear(bins);
+    delta = f.delta;
+    prefactor = f.Y;
+    return f.n_obs > 1;
+  };
+
   // Point estimate from the full sample; the resamples only set the interval.
-  Fit fit = fit_loglog(aggregate(days));
+  Fit fit = nls ? fit_nonlinear(aggregate(days)) : fit_loglog(aggregate(days));
   fit.n_days = static_cast<std::int64_t>(days.size());
   fit.n_boot = cfg.n_boot;
 
@@ -316,8 +589,7 @@ Fit bootstrap_by_day(const std::vector<Observation>& obs, const FitConfig& cfg) 
     const auto bins = aggregate(chosen);
     double delta = 0.0;
     double prefactor = 0.0;
-    std::int64_t used = 0;
-    if (wls_loglog(bins, delta, prefactor, used)) {
+    if (fit_bins(bins, delta, prefactor)) {
       deltas.push_back(delta);
       prefactors.push_back(prefactor);
     }

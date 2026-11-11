@@ -48,12 +48,40 @@ struct MappingParams {
 
 /// Algorithm 1 steps 4-7: group trades into metaorders. Reads only ts/price/
 /// qty/sign/day - never Trade::true_metaorder.
+///
+/// `children`, when given, is filled with each returned metaorder's own child
+/// trade indices, which the execution-profile and decay measurements need and
+/// cannot recover from the endpoints alone.
 [[nodiscard]] std::vector<Metaorder> reconstruct(const Tape& tape,
                                                  const std::vector<std::int32_t>& trader_ids,
-                                                 const MappingParams& params);
+                                                 const MappingParams& params,
+                                                 ChildIndices* children = nullptr);
 
 /// Ground-truth metaorders from Trade::true_metaorder. The oracle arm of the
 /// validation study.
-[[nodiscard]] std::vector<Metaorder> oracle_metaorders(const Tape& tape);
+[[nodiscard]] std::vector<Metaorder> oracle_metaorders(const Tape& tape,
+                                                       ChildIndices* children = nullptr);
+
+/// The identity shuffle of Maitrier, Loeper, Kanazawa & Bouchaud
+/// (2502.16246 s4.2), adapted to a tape whose true owners are known.
+///
+/// Every trade already has an owner: a planted metaorder, or itself if it came
+/// from a noise trader. Those owner labels are permuted within each session, so
+/// the number of owners and the distribution of trades per owner are exactly
+/// the ones the market really had - only who did what is destroyed. Feeding the
+/// result to reconstruct() then groups runs of same-signed trades per shuffled
+/// owner, which is what their test does.
+///
+/// The point of having it next to Algorithm 2 is that this has NO free N. If
+/// the exponent survives the shuffle but not Algorithm 2, the damage comes from
+/// inventing identities and from the number invented. If it fails here too, it
+/// comes from grouping anonymous flow at all - and their paper reports, from a
+/// plot and without a fitted exponent, that it survives.
+///
+/// `n_labels` receives the number of distinct owners, which is what
+/// MappingParams::n_traders must be set to before calling reconstruct().
+[[nodiscard]] std::vector<std::int32_t> shuffled_true_labels(const Tape& tape,
+                                                             std::uint64_t seed,
+                                                             std::int32_t* n_labels);
 
 }  // namespace impact
