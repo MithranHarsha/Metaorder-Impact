@@ -39,11 +39,16 @@ Those are very different tools. If you run it on a market whose true exponent is
 0.3, and it hands back 0.5, then it cannot be used to estimate an exponent
 anywhere - it can only agree with the value everyone already expects.
 
-That has not been tested. The one simulated check that exists is in the authors'
+That has not been tested against a known answer. The one simulated check that
+exists is in the authors'
 own [follow-up](https://arxiv.org/abs/2509.05065), and it uses a different proxy
 algorithm - one handed the simulator's own size distribution and execution rate -
-at a single true exponent of 1/2. The published mapping function has never been
-run against a known ground truth.
+at a single true exponent of 1/2. The same group also
+[permuted real trader IDs](https://arxiv.org/abs/2502.16246) on Tokyo data and
+reported that the square root survives it, but that comparison is made by
+overlaying the same guide curve on two plots: no exponent is fitted, no interval
+is given, and the two panels acknowledge different size ranges. The published
+mapping function has never been run against a ground truth.
 
 ## The approach
 
@@ -70,14 +75,29 @@ The numerical pipeline is C++20. Python is confined to drawing figures from the
 CSV and JSON the binaries write; no fitting or aggregation happens there.
 
 ```
-include/impact/     types, reconstruct, measure, estimate, sim/, data/
+include/impact/     types, reconstruct, measure, estimate, nulls, sim/, data/
 src/                implementations
-apps/               run_validation, run_binance
-tests/              GoogleTest
+apps/               one binary per experiment, listed below
+tests/              GoogleTest, 67 cases
 configs/            YAML, committed next to results so numbers trace to parameters
-notes/              reading notes, see below
-scripts/            figure scripts
+notes/              reading notes and results, see below
+scripts/            figure scripts; they draw, they never compute
+results/            every number any figure shows
+figures/            the figures themselves
 ```
+
+Each experiment is its own binary, and each writes the CSV its figures are drawn
+from:
+
+| binary | question |
+|---|---|
+| `run_validation` | oracle against reconstruction across a range of true exponents |
+| `run_latent` | does the bias survive a change of market mechanism? |
+| `run_identification` | what does the published prefactor-tuning step deliver, and how weakly is the exponent pinned down? |
+| `run_psi` | is the bias an artefact of sign-only impact? |
+| `run_estimators` | how much of it belongs to the fitting recipe? |
+| `run_checks` | nulls, the other two stylized facts, invented identities against permuted real ones |
+| `run_binance` | real crypto tape - not implemented |
 
 Two notes files carry the research, and they are the most useful things in here
 right now:
@@ -111,58 +131,55 @@ version-pinned at configure time.
 
 ## State of the code
 
-Early. The research notes are done and the skeleton builds and tests clean, but
-the simulator is the piece being written now. Functions that aren't implemented
-throw rather than returning plausible zeros, and the two entry points exit
-non-zero, so nothing in here can quietly look finished when it isn't.
+The simulated half of the study is done. Functions that aren't implemented throw
+rather than returning plausible zeros, so nothing in here can quietly look
+finished when it isn't.
 
 | | |
 |---|---|
-| reading notes, verified against the paper | done |
-| C++ skeleton, build, test harness | done |
 | propagator simulator with ground-truth metaorders | done |
 | impact measurement and the day-block bootstrap estimator | done |
-| oracle arm: the exponent the true labels give | done |
-| reconstruction arm: the exponent an anonymous tape gives | done |
-| latent-order-book simulator, to test a second mechanism | next |
-| execution profile, decay, and the paper's sanity checks | then |
-| crypto tape from Binance | after that |
+| oracle and reconstruction arms, scored against each other | done |
+| latent-order-book simulator, a second mechanism | done |
+| execution profile, post-execution decay | done |
+| nulls: permuted sides, permuted chronology, random-walk prices | done |
+| identity shuffle, four estimators, attenuation correction | done |
+| crypto tape from Binance | not started |
 
-## First result
+## Results
 
-Both arms now run on the same simulated tape - one reading the true parent-order
-labels, the other seeing only times, signs and sizes. In a propagator market
-with equal volumes, so that size is unambiguous, and with both arms fitted over
-the same window:
+Both arms run on the same simulated tape - one reading the true parent-order
+labels, the other seeing only times, signs and sizes.
 
-| true δ | reconstructed δ |
-|---|---|
-| 0.76 | 1.33 |
-| 0.64 | 1.13 |
-| 0.52 | 0.93 |
-| 0.43 | 0.73 |
-| 0.34 | 0.56 |
-| 0.27 | 0.41 |
-| 0.21 | 0.29 |
+**The method tracks the truth and multiplies it.** In a propagator market with
+equal volumes, so that size is unambiguous, both arms fitted over the same
+window: a true exponent of 0.21 is reported as 0.29, 0.43 as 0.73, 0.76 as 1.33.
+The estimate is not pinned to 1/2 - it is about 1.75 times too large, and no
+confidence interval comes near the truth. Read backwards, a market this method
+reports as a square root has a true exponent near 0.31.
 
-The estimate tracks the truth, so it is not pinned to 1/2 - but it is about 1.75
-times too large, and no confidence interval comes near the truth. Read backwards:
-a market this method reports as a square root has a true exponent near 0.31.
+**It is not an artefact of one simulator.** A latent order book, where the
+square root emerges from consuming locally linear liquidity and δ = 1/2 is
+structural rather than a parameter, gives the same picture on the same order
+flow: measured truth 0.52, reported 0.62 to 0.75 depending on N.
 
-Worse for the method's own robustness claim, the answer depends on N, the number
-of synthetic traders - 0.59 at N=4 rising to 0.85 at N=100 against a truth of
-0.43. N is the parameter the paper tunes to fix the prefactor, so that tuning
-step also sets the exponent.
+**The free parameter is not free.** The reported exponent moves from 0.58 at
+N = 4 to 0.82 at N = 100 against a truth of 0.43. N is what the paper tunes to
+fix the prefactor, so that tuning step chooses the exponent as well - and when
+the tuning step is actually carried out, it delivers an exponent 1.05 to 1.37
+times the truth, when it can be satisfied at all.
 
-With realistic lognormal volumes the two arms agree closely, which looks like a
-validation and is not: it is an upward grouping bias cancelling a downward
-errors-in-variables attenuation, and the cancellation moves with N, with F and
-with the volume distribution. The error changes sign across the range.
+**The pipeline is measuring impact.** Permuting sides, permuting the chronology,
+or replacing the price path with a random walk each collapse the measured impact
+to within a standard error of zero, against t statistics in the hundreds on the
+real tape.
 
-**This is one market mechanism.** Impact here is imposed through a decay kernel.
-Whether the bias belongs to the method or to this way of generating impact needs
-a second simulator where the square root emerges from liquidity instead - which
-is why that is the next thing to build, rather than a robustness extra.
+**Two things cut against it, and they are in the abstract rather than a
+footnote.** Where impact scales with trade size and sizes are dispersed, the
+reconstruction is nearly unbiased. And the exponent is weakly identified rather
+than unidentifiable: two markets whose reported exponents agree to within one
+error bar differ in truth by at most a factor of 1.20.
 
-Full numbers, caveats and what is not yet established: [notes/findings.md](notes/findings.md).
-Reproduce with `build/release/run_validation`.
+Full numbers, every caveat, and what is not established:
+[notes/findings.md](notes/findings.md). Reproduce with the binaries in the table
+above; redraw the figures with `python scripts/make_figures.py`.

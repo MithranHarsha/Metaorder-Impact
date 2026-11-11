@@ -87,10 +87,9 @@ column is a property of the measurement, not of the market.
   axis.
 - **ψ > 0 is no longer just a robustness extra.** With ψ = 0 the model has
   impact that ignores volume while being measured against volume, which is an
-  awkward place to test a volume-based law from. Worth running the study at
-  ψ = 1 as a parallel arm - early numbers there give δ of 0.81 / 0.70 / 0.62 for
-  β of 0.3 / 0.5 / 0.7, a much flatter response to the kernel, which needs
-  understanding before it is used.
+  awkward place to test a volume-based law from. It is now run at ψ = 1 as a
+  full parallel arm, and the answer matters more than expected: see
+  [§10](#10-where-the-bias-goes-away-and-why-that-is-the-weakest-point-in-the-study).
 
 ### A sign worth noting
 
@@ -242,37 +241,345 @@ flagged as a worry - two artefacts of opposite sign in the same region of the
 same plot, potentially summing to something that looks like a clean square root.
 It is now demonstrated rather than suspected.
 
-## 8. What this does and does not establish
+## 8. The two biases, and why they are better read as a decomposition
+
+§6 and §7 are the same result in two regimes, and the regimes differ by exactly
+one thing. Stating it as a decomposition is clearer than stating it as a result
+plus a puzzle.
+
+| | direction | grows with | seen alone in |
+|---|---|---|---|
+| **grouping** | inflates δ | N | equal volumes ([§6](#6-the-reconstruction-does-not-recover-the-true-exponent-and-n-sets-what-it-returns)) |
+| **errors in variables** | deflates δ | volume dispersion, narrow support | the oracle arm under lognormal volumes ([§2a](#2-but-the-oracle-exponent-is-not-1--β-and-the-gap-is-mostly-measurement)) |
+
+Equal volumes switch the second term off exactly, because `Q ∝ n` makes the size
+variable noiseless. That is why §6's ratio is clean and uniform at 1.75: it is
+the grouping term on its own. Lognormal volumes switch it back on, it bites the
+reconstruction harder than the oracle because reconstructed metaorders span one
+decade of `Q` where real ones span four, and the sum of the two is what the
+addendum shows changing sign across the range.
+
+So the headline is not "biased by a factor of 1.75" - that number belongs to a
+regime with no volume dispersion, which no market has. The headline is: **two
+errors of opposite sign, with different and independently controllable causes,
+whose sum passes through zero at a point that depends on a free parameter.** A
+method whose error changes sign cannot be fixed by a calibration constant and
+cannot be sanity-checked by whether its answer looks plausible.
+
+## 9. It is not an artefact of the propagator
+
+This was the open question §8 of the first draft called the critical path, and
+it is now closed. Simulator B is a latent order book: impact comes from
+consuming locally linear latent liquidity, so `I(Q) = √(2Q/L)` and **δ_true =
+1/2 is structural**, not a parameter. The engine reproduces that closed form to
+within 2% over the whole size range and at every participation rate, with a
+fitted exponent of 0.4998 to 0.5001 (`LatentBook.IsolatedMetaorderIsSquareRoot`).
+
+Both simulators draw their order flow from the same generator with the same
+seed, so the two tapes have identical times, signs, sizes and true labels and
+differ **only** in how that flow is priced. 300 sessions, matched fit window:
+
+| | oracle δ (truth) | reconstructed δ, N = 4 → 100 | ratio |
+|---|---|---|---|
+| decay kernel, β = 0.5 | 0.193 [0.165, 0.225] | 0.223 → 0.269 | 1.14 – 1.39 |
+| latent order book | 0.523 [0.473, 0.578] | 0.619 → 0.754 | 1.09 – 1.44 |
+
+Two things to take from it. The latent book's **measured** oracle exponent is
+0.523, consistent with its structural 1/2 - unlike Simulator A, where the
+measured oracle sits well below `1 − β` for the reasons in §2. And the
+reconstruction overstates the exponent by a similar factor on both. A market
+with a genuine square root is reported at up to 0.75.
+
+Reproduce with `build/release/run_latent`, which writes `results/latent.csv`.
+
+### A warning that came out of building it
+
+Simulator B took three attempts, and two of the failures are worth recording
+because they are the kind of thing that silently produces a wrong number.
+
+- **A single book consumed by two-sided flow does not work at any parameters.**
+  Buys eat asks and sells eat bids, so balanced flow hollows out a void around
+  the price that grows without bound; pure diffusion refills it only at rate
+  `DL`, and `D` has to stay small or a metaorder's own hole is smeared before it
+  can produce a square root. Donier's deposition term does not rescue it either:
+  bounded voids need `1/ν` below a session while square-root impact needs `1/ν`
+  above a metaorder's duration, and the memory length `√(D/ν)` then comes out
+  several times smaller than the impact it has to contain. One book per
+  metaorder, superposed, is what the analytical treatments do and is what works.
+- **The choice of which price a trade prints at moved the fitted exponent from
+  0.50 to 0.23** on a market whose exponent is exactly 1/2 by construction. The
+  far edge of a consumed void advances with volume executed; its near edge
+  refills with elapsed time. A mid-quote averages the two and so mixes a size
+  effect with a duration effect. Nothing about the market changed.
+
+## 10. Where the bias goes away, and why that is the weakest point in the study
+
+The ψ = 0 choice - impact depends on how many child orders were sent, not how
+big they were - is load-bearing, and running ψ = 1 as a full arm shows how much.
+Same tapes, same mapping, ratio of reconstructed to true exponent:
+
+| β | ψ = 0, lognormal | ψ = 1, lognormal | either ψ, equal sizes |
+|---|---|---|---|
+| 0.2 | 1.61 | 0.97 | 2.04 |
+| 0.4 | 1.52 | 0.94 | 1.76 |
+| 0.6 | 1.35 | 0.92 | 1.46 |
+| 0.8 | 1.12 | 0.92 | 1.22 |
+
+**At ψ = 1 with dispersed sizes the reconstruction is nearly unbiased** - 3% to
+8% low, and the intervals nearly cover. That has to be said plainly and up
+front, not buried.
+
+Two things stop it from sinking the result, and both need stating with it.
+First, at ψ = 1 the measured oracle exponent barely responds to the kernel at
+all (0.93 at β = 0.2 down to 0.73 at β = 0.8), so Simulator A at ψ = 1 is a poor
+instrument: there is not much truth to track, and tracking it is easy. Second,
+Simulator B's impact **does** scale with volume - eating the book is a volume
+operation - and the bias is still 1.09 to 1.44 there. So the near-unbiasedness
+at ψ = 1 is specific to Simulator A's way of combining a volume-weighted kernel
+with a volume-normalised size variable, rather than a general statement that
+volume-sensitive impact rescues the method.
+
+The equal-sizes column is identical for ψ = 0 and ψ = 1 to the last digit, which
+is the check that the arm is wired correctly: with equal sizes `(v/v̄)^ψ = 1`
+whatever ψ is.
+
+Reproduce with `build/release/run_psi`, which writes `results/psi.csv`.
+
+## 11. The nulls
+
+Three ways of destroying structure, each leaving everything else intact. The
+quantity reported is the mean impact over the larger half of the fit window in
+units of `σ_D`, with its t statistic, rather than a fitted exponent - a log-log
+fit on a null can fail outright, and "the fit threw" is a weaker statement than
+"the mean impact is zero".
+
+| tape | arm | mean I/σ_D | t |
+|---|---|---|---|
+| as simulated | oracle | 0.0229 | **182** |
+| as simulated | reconstructed | 0.0301 | **296** |
+| sides permuted | reconstructed | −0.00002 | −0.2 |
+| chronology permuted | reconstructed | −0.0001 | −0.8 |
+| prices replaced by a random walk | oracle | 0.0001 | 0.9 |
+| prices replaced by a random walk | reconstructed | −0.0001 | −2.8 |
+
+The fitted exponents on the nulls are −2.37, −1.79 and a failure to converge,
+which is the correct behaviour: there is no power law there to find. Note the
+reconstruction's t statistic on the real tape is *larger* than the oracle's -
+grouping anonymous flow into same-signed runs manufactures a strong apparent
+signal, which is precisely why the nulls are needed to show that the signal on
+the real tape is not of the same kind.
+
+## 12. The other two stylized facts
+
+The square-root law is one of three things the reconstruction is claimed to
+recover. The other two are the concave profile during execution and the decay
+afterwards, and the answer is not "it gets everything wrong".
+
+| | oracle | reconstructed |
+|---|---|---|
+| execution-profile exponent | 0.40 | 0.70 |
+| impact remaining at 4 durations | 0.2 | 0.3 |
+
+The **shape** is recovered: both profiles are concave and both decay. But the
+execution-profile exponent is overstated by a factor of 1.75 - the same factor
+as the impact law itself in §6. That coherence is worth more than either number
+alone: the bias is a single distortion of the size-to-impact relationship
+showing up in two measurements of it, not two unrelated errors.
+
+## 13. Inventing identities against permuting real ones
+
+The identity shuffle of 2502.16246 §4.2, run against a known truth. Every
+trade's true owner is permuted within its session - a planted metaorder, or
+itself if it came from a noise trader - so the number of owners and the
+distribution of trades per owner are exactly the ones the market really had.
+**It has no free N.** Simulator A, β = 0.5, truth 0.400:
+
+| method | identities | δ | ratio |
+|---|---|---|---|
+| Algorithm 2 | 4 | 0.544 [0.485, 0.595] | 1.36 |
+| Algorithm 2 | 20 | 0.637 [0.581, 0.692] | 1.59 |
+| Algorithm 2 | 100 | 0.741 [0.662, 0.802] | 1.85 |
+| Algorithm 2 | 44356 | 0.609 [0.048, 0.950] | 1.52 |
+| **identity shuffle** | **44356** | **0.787 [0.585, 0.965]** | **1.97** |
+
+The shuffle is not a different method. It is Algorithm 2 with `N` set by the
+truth instead of chosen - and on a tape where most trades come from one-off
+noise traders, the truth is 44356 identities per session, far beyond any `N`
+anyone would pick. At matched `N` the two agree inside their intervals.
+
+This resolves the tension with 2502.16246 §4.2 rather than contradicting it. On
+the Tokyo data most trades belong to traders who trade repeatedly, so permuting
+real IDs keeps the ownership distribution concentrated and the grouping bias
+small. On a tape dominated by one-shot participants the same procedure produces
+an enormous effective `N` and the largest bias in the table. Their claim is not
+wrong; it is a statement about their ownership distribution, not about
+reconstruction in general.
+
+(On the latent-book tape, which has 1200 trades and 782 owners per session, the
+shuffle gives 0.486 [0.383, 0.584] against a truth of 0.523 - an interval that
+covers. Same procedure, different ownership distribution, different answer.
+Which is the point.)
+
+## 14. The published tuning step, carried out
+
+2503.18199 tunes `N` to bring the prefactor `Y` to about 1/2: "by fine-tuning
+the number of traders, one may recover the correct prefactor". If `N` also sets
+the exponent, that step picks the exponent for an unrelated reason. So: calibrate
+the kernel until the **true** `Y` is about 1/2 - which is what it is on real data,
+and what makes the criterion testable - then solve for the `N` their criterion
+selects, and report the exponent it delivers.
+
+| β | true δ | true Y | N selected | Y there | δ delivered | ratio |
+|---|---|---|---|---|---|---|
+| 0.3 | 0.593 | 0.68 | 2 | 5.38 | 0.768 [0.699, 0.836] | 1.29 |
+| 0.4 | 0.515 | 0.58 | 2 | 4.17 | 0.675 [0.611, 0.743] | 1.31 |
+| 0.5 | 0.440 | 0.53 | 4 | 3.60 | 0.599 [0.535, 0.666] | 1.36 |
+| 0.6 | 0.370 | 0.51 | 8 | 2.57 | 0.507 [0.445, 0.580] | 1.37 |
+| 0.7 | 0.310 | 0.51 | 400 | 1.05 | 0.389 [0.316, 0.473] | 1.26 |
+| 0.8 | 0.258 | 0.49 | 131 | 0.52 | 0.272 [0.220, 0.336] | 1.05 |
+
+There is a second finding here that was not expected. **The reconstruction
+inflates the prefactor as well**, by factors of 2 to 11, so in a market whose
+true `Y` is already 1/2 the criterion mostly **cannot be satisfied at any N** -
+only at β = 0.8 does `Y` come down far enough to cross. Where it can be
+satisfied it delivers an exponent 1.05 times the truth; at the closest
+attainable `N` elsewhere, 1.26 to 1.37 times.
+
+Caveat to carry with these numbers: `Y` depends on the `σ_D` convention (here
+the intraday range, following eq. 1), and the kernel calibration lands the true
+`Y` near 0.5 only to within about 30% at β = 0.2, which is why that row is
+omitted.
+
+Reproduce with `build/release/run_identification`, which writes
+`results/prefactor_tuning.csv`.
+
+## 15. How weakly the exponent is identified
+
+The strongest form of the claim would be that the true exponent is not a
+function of anything anonymous data shows - that two markets with different
+truths can produce reconstructed output an analyst could not tell apart. That
+is testable, and the honest answer is **partly**.
+
+Two grid cells count as indistinguishable only if they agree on the reported
+exponent, the prefactor to within 5%, the distribution of reconstructed sizes
+(KS distance under 0.02), the mean child count to within 5%, the mean duration
+to within 10% and the metaorder count per session to within 10%. How closely two
+reported exponents must agree is a judgement, so the whole curve is reported:
+
+| exponents agree to within | pairs found | widest ratio of true exponents |
+|---|---|---|
+| 0.25 error bars | 0 | – |
+| 0.5 error bars | 0 | – |
+| 1 error bar | 5 | 1.20 |
+| 1.5 error bars | 13 | 1.20 |
+| 2 error bars | 14 | 1.44 |
+| 3 error bars | 19 | 1.71 |
+
+So: **the exponent is weakly identified, not unidentifiable.** Anonymous output
+that agrees to within one error bar can hide a 1.20× difference in the truth;
+within two error bars, 1.44×. There is no pair at all once agreement is required
+to half an error bar. The claim that survives is that anonymous reconstruction
+constrains the true exponent loosely - not that it carries no information about
+it - and the first draft of this section claimed more than that on the strength
+of a weaker overlap criterion.
+
+## 16. How much of the bias belongs to the fitting recipe
+
+The published recipe averages impact inside logarithmic bins of `Q/V_D` and
+regresses the logs of the bin means. The same observations, fitted four ways,
+equal volumes, β = 0.3:
+
+| estimator | oracle δ | reconstructed δ | ratio |
+|---|---|---|---|
+| binned log-log (the published recipe) | 0.477 | 0.902 | 1.89 |
+| binned nonlinear | 0.489 | 0.943 | 1.93 |
+| unbinned log-log | 0.552 | 0.795 | 1.44 |
+| unbinned nonlinear | 0.507 | 0.959 | 1.89 |
+
+Removing the binning from the log-log fit cuts the apparent bias from 1.89 to
+1.44 - **about a quarter of it belongs to the binning, not to the method under
+test.** But the unbinned log-log fit is not simply better: it discards every
+observation with a non-positive measured impact, which is 20% of the oracle
+sample here, and that selection is on the dependent variable. The nonlinear
+fits, which keep them, agree with the binned answer. The right statement is that
+the bias is robust in sign and in rough size while its magnitude is
+estimator-dependent by about 25%, and that no one of these four is the correct
+one.
+
+### The attenuation correction, which can be checked here and nowhere else
+
+Mechanism (a) of §2 is an errors-in-variables effect, and its variance is known
+rather than argued about, because the simulator set the size distribution: for
+`n` children of lognormal size with log standard deviation `s`,
+`τ² = E[(e^{s²} − 1)/n]`. Correcting the slope by the reliability ratio is
+therefore testable against the attenuation-free count-based fit.
+
+| β | oracle δ, raw | corrected | count-based reference |
+|---|---|---|---|
+| 0.3 | 0.354 | 0.807 | 0.597 |
+| 0.5 | 0.239 | 0.545 | 0.450 |
+| 0.7 | 0.160 | 0.364 | 0.323 |
+
+It moves the right way and overshoots by 13% to 35%, which is what the stated
+caveat predicts: the classical correction assumes an error independent of the
+regressor, while this one is heteroskedastic - its variance falls with `n`.
+
+Two things fall out that are worth more than the correction itself.
+
+- **It cannot be applied inside a fit window at all.** Restricting to the
+  matched window truncates the spread of the true size while leaving the
+  measurement error untouched, so `τ²` (0.58) comes out larger than the observed
+  variance of `log x` (0.26) and the reliability ratio goes negative. That is
+  reported rather than patched over.
+- **For reconstructed metaorders the reliability ratio is 0.04.** They have two
+  or three children each, so **96% of the variance in their size variable is
+  measurement error**. No correction can rescue a regressor that noisy, and the
+  number is a compact way of saying why the reconstructed size variable is
+  weak.
+
+## 17. What this does and does not establish
 
 Stated conservatively, because the temptation to overclaim here is large.
 
-**Supported.** In a propagator market with planted metaorders, the published
-synthetic-trader-ID reconstruction returns an exponent that is biased, that
-tracks the truth monotonically rather than collapsing onto 1/2, and that depends
-materially on the free parameter N. Apparent agreement with the truth is
-reachable but parameter-dependent and not identifiable without the labels.
+**Supported.**
 
-**Not yet supported.**
+1. The published synthetic-trader-ID reconstruction returns an exponent that is
+   biased upward, tracks the truth monotonically rather than collapsing onto
+   1/2, and depends materially on the free parameter `N`.
+2. It is not a property of one simulator. The same bias appears where impact is
+   imposed through a decay kernel and where it emerges from latent liquidity, on
+   the same order flow, with the latent book's exponent fixed at 1/2 by
+   construction.
+3. Following the published prefactor-tuning step delivers an exponent 1.05 to
+   1.37 times the truth, and in a market whose true prefactor is already 1/2 the
+   criterion usually cannot be satisfied at all.
+4. The pipeline is measuring impact: all three nulls collapse it, and the real
+   tape returns t statistics in the hundreds.
+5. The concave execution profile is recovered in shape but its exponent is
+   overstated by the same factor as the impact law.
+6. The identity shuffle is Algorithm 2 with `N` taken from the truth, and its
+   answer depends on the ownership distribution of the tape it is run on.
 
-1. **One market mechanism.** Everything here is Simulator A, where impact is
-   imposed through a decay kernel and the exponent comes from `1 − β`. The bias
-   could be a property of the method, or an interaction with this particular way
-   of generating impact. **Simulator B - the latent order book, where the square
-   root emerges from liquidity rather than being imposed - has moved onto the
-   critical path.** It is the difference between "the method is biased" and "the
-   method is biased in propagator markets", and only the first is worth writing
-   up.
-2. **The other stylized facts.** The paper also recovers the concave execution
-   profile and the post-execution decay. Neither is measured here yet, and a
-   method that gets the exponent wrong while getting those right is a different
-   story from one that gets everything wrong.
-3. **The sanity checks.** Sign shuffle, chronology shuffle and synthetic
-   random-walk prices are not run yet on simulated tapes.
-4. **Real data.** Nothing here has touched a real tape.
+**Not supported, and the limits matter.**
 
-The honest headline, if it survives Simulator B: *the method reproduces the
-square-root law without measuring the exponent, and the parameter its authors
-tune to fix the prefactor also sets the exponent.*
+1. **The bias is not universal.** With impact scaling with trade size and sizes
+   dispersed, Simulator A's reconstruction is nearly unbiased ([§10](#10-where-the-bias-goes-away-and-why-that-is-the-weakest-point-in-the-study)).
+2. **The exponent is weakly identified, not unidentifiable.** One error bar of
+   agreement hides at most a 1.20× difference in the truth ([§15](#15-how-weakly-the-exponent-is-identified)).
+3. **A quarter of the apparent bias is the binning**, and the magnitude is
+   estimator-dependent by about 25% ([§16](#16-how-much-of-the-bias-belongs-to-the-fitting-recipe)).
+4. **Real data.** Nothing here has touched a real tape, and nothing here can:
+   real data has no ground truth, which is the whole reason for the simulator.
+5. **Three of the five published reconstruction methods are not implemented.**
+   The size-informed proxy of 2509.05065, the dominant-side-run grouping of
+   2606.24019 and the grid search of 2602.19590 would all score against the same
+   known truth, and that comparison is a stronger contribution than testing one
+   method.
+
+The honest headline: *the method reproduces the square-root law without
+measuring the exponent. The parameter its authors tune to fix the prefactor also
+sets the exponent, the error changes sign depending on how impact relates to
+trade size, and a market with a genuine square root is reported at up to 0.75.*
 
 ### Addendum: the error changes sign
 

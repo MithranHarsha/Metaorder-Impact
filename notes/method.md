@@ -208,6 +208,15 @@ errors-in-variables problem that roughly halves the fitted slope. Option (i),
 measuring the oracle rather than assuming it, is now mandatory rather than
 merely prudent.
 
+Option (ii) was built in a stronger form than planned. Rather than imposing
+`∝ Q^δ_true` by hand, Simulator B is a latent order book, where the square root
+comes out of consuming locally linear liquidity and is not a parameter at all.
+Its measured oracle exponent, 0.52, agrees with its structural 1/2 - which is
+the control arm this section asked for, and also settles the mechanism question
+in [findings.md §9](findings.md). A latent book cannot sweep δ, so Simulator A
+remains the instrument for the range and Simulator B is a fixed-truth point
+test.
+
 ## 8. Open questions, and which ones are now closed
 
 **Q1. "Sampling without replacement" - CLOSED.** The paper says the mapping
@@ -294,11 +303,15 @@ Some choices get attributed to the paper that are not in it:
 | Algorithm 2 | `impact::assign_trader_ids`, `MappingParams{n_traders, freq, alpha}` |
 | Algorithm 1 steps 4-7 | `impact::reconstruct`, `RunScope`, `MeasureFilters::min_children` |
 | ground truth (ours) | `Trade::true_metaorder`, `impact::oracle_metaorders` |
-| eq. 3 profile | `impact::execution_profile` |
-| eq. 4 decay | `impact::decay_profile` |
-| sanity checks 1-4 | `apps/run_validation.cpp` |
+| eq. 3 profile | `impact::execution_profile`, `apps/run_checks.cpp` |
+| eq. 4 decay | `impact::decay_profile`, `apps/run_checks.cpp` |
+| sanity checks 1-4 | `impact::shuffle_signs`, `shuffle_chronology`, `random_walk_prices`, `apps/run_checks.cpp` |
 | §8 Q1 variant | `SamplingMode::FixedQuota` |
 | §8 Q2 variant | `RunScope::OnTape` |
+| 2502.16246 §4.2 identity shuffle | `impact::shuffled_true_labels`, `apps/run_checks.cpp` |
+| 1412.0141 latent order book | `impact::sim::LatentBookParams`, `apps/run_latent.cpp` |
+| "fine-tuning the number of traders" (§4) | `apps/run_identification.cpp` |
+| the fitting procedure, which is ours (§9) | `impact::Estimator`, `apps/run_estimators.cpp` |
 
 `impact::reconstruct` takes the tape and trader IDs and must never read
 `Trade::true_metaorder`; the type comment says so and the tests enforce it (pass

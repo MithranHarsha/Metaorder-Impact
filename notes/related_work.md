@@ -1,13 +1,13 @@
 # Novelty check
 
-Run 2026-11-05. Searched for work citing arXiv:2503.18199 and for prior
-simulated-ground-truth validations of metaorder reconstruction.
+First run 2026-11-05, revised 2026-11-11 after a second search and after the
+simulator produced results that change what is worth claiming.
 
-**Headline: the specific gap is still open, but the easy framing of it is out of
-date and overstates the novelty.** It is not true that "nobody has tested whether
-the method recovers the right exponent". Two papers have moved into this space -
-one by the original authors - and a third is a direct competitor on the empirical
-side. The gap that survives is narrower and needs stating precisely.
+**Headline: the gap is real but narrower than the obvious framing of it, and the
+most important competing claim is one the original authors have already made on
+real data - by eye, without a fitted exponent.** It is not true that nobody has
+tested whether anonymous reconstruction recovers the right exponent. What is
+true is that nobody has tested it against a known answer.
 
 ---
 
@@ -31,7 +31,7 @@ What it does, from §5 "The puzzling effectiveness of proxy metaorders":
   start of a real metaorder, which is where impact is most concave.
 - They also confirm the theoretical prefactor `Y`.
 
-**Two things make this not the study we are planning:**
+**Two things make this not the study we are doing:**
 
 1. **It does not use the 2503.18199 mapping function.** Their proxy is a
    different algorithm: split by side, then draw a size `s ~ ψ(s)` and group the
@@ -47,7 +47,44 @@ What it does, from §5 "The puzzling effectiveness of proxy metaorders":
 So the authors have shown: *a parameter-informed proxy recovers δ = 0.5 when the
 truth is 0.5, with a known drift toward linear at small sizes.*
 
-## 2. arXiv:2602.19590 - the closest competitor
+## 2. arXiv:2502.16246 §4.2 - the strongest competing claim
+
+Maitrier, Loeper, Kanazawa & Bouchaud, *The double square-root law*. Tokyo
+Stock Exchange 2012-2018, with **real account-level trader IDs**.
+
+This is the one to take seriously, and the first version of these notes
+undersold it. §4.2 runs the experiment this project runs, on real data:
+
+- Every trade's real trader ID is **permuted within a session** (Fisher-Yates,
+  which preserves the empirical distribution of trades per trader exactly).
+- Metaorders are rebuilt from the shuffled IDs as runs of same-signed trades.
+- Their conclusion: "we recover **exactly the same** square-root impact function
+  as for the original metaorders!"
+
+If that holds, identity does not matter, and the premise of this project is
+weak. Three things keep it from settling the question:
+
+1. **No fitted exponent is reported for either panel.** The comparison is made
+   by overlaying the same square-root guide on both plots in their Fig. 6. There
+   is no δ, no confidence interval, and no test.
+2. **The two panels do not cover the same sizes.** They note in passing that
+   "synthetic metaorders are generally smaller in size compared to real ones" -
+   which is the same support mismatch this project controls for by fitting both
+   arms over a matched window. A ratio of 1.75 is easy to miss on a log-log plot
+   over different ranges with a guide line drawn through it.
+3. **The shuffle is not the published algorithm.** It has no free `N`: the
+   number of owners and their trade counts come from the truth. Algorithm 2
+   invents both. Our §13 result is that this distinction is the whole story.
+
+Their §3 also supports our small-`n` curvature finding independently: they fit
+`(i+i₀)^(1−β) − i₀^(1−β)` and get **β = 0.48**, while forcing `i₀ = 0` gives
+`1−β = 0.7` with a worse fit. That is the same `l₀`-offset curvature as
+[findings.md §2b](findings.md), visible in their data.
+
+Reference [41] is an "in preparation" longer version covering Paris and London.
+No 2026 version has appeared; it is a race risk.
+
+## 3. arXiv:2602.19590 - the closest competitor
 
 Goliath & Gebbie, *Metaorder modelling and identification from public data*,
 23 Feb 2026, revised 3 Sep 2026.
@@ -56,20 +93,44 @@ Goliath & Gebbie, *Metaorder modelling and identification from public data*,
   from anonymous public data, on transaction and quote data for 239 large JSE
   stocks, 2023-2025.
 - **Grid-searches the reconstruction parameters**, which is the same robustness
-  axis as our planned Fig. 3.
+  axis as our Fig. 3.
 - Finds a tension: parameter settings tuned to reproduce metaorder impact
   stylized facts give a poor LMF relation, and settings tuned to the LMF
   relation reproduce it only by construction. Concludes the results are
   consistent with LMF theory but do not directly validate it.
 
-This is a real critique of reconstruction robustness, published before us, and it
-must be cited and engaged with rather than discovered by a referee. But it is an
-**empirical** study on real data with no ground truth: it cannot say whether a
-recovered exponent is right, only that different knobs give different answers.
-Our simulated-truth angle is complementary to it, and its findings predict that
-our Fig. 3 sensitivity panel will not be flat.
+Its first version fixed **N = 50 or N = 150**. Our [findings.md §6](findings.md)
+measures the reconstructed exponent moving from 0.58 at N = 4 to 0.82 at N = 100
+against a truth of 0.42, so that choice is not innocent - it is close to a choice
+of answer. This is a concrete, ground-truthed critique of a published study and
+belongs in the write-up.
 
-## 3. arXiv:2501.17096 - why public-data estimation is hard
+**arXiv:2608.30999** (Goliath & Gebbie, 31 Aug 2026) is a separate entry
+"intended as a replacement of" 2602.19590 and has since been **withdrawn**. Do
+not cite that identifier; updates continue under 2602.19590.
+
+## 4. arXiv:2606.24019 - a 2026 paper doing the thing we argue against
+
+Vasaikar, June 2026. AAPL on Nasdaq TotalView-ITCH, 178 days, about half a
+billion events.
+
+- Reconstructs metaorders from anonymous flow as **dominant-side runs in 30 s
+  bins** - a fourth distinct reconstruction method.
+- **Fixes δ = 1/2 rather than estimating it**: "with the exponent fixed at the
+  universal value 1/2". The exponent is never a free parameter.
+- Names our mechanism explicitly, calling it *anonymous-reconstruction bias*: a
+  dominant-side run absorbs same-signed child flow from other participants and
+  over-counts the metaorder's size. It then corrects the **prefactor** for this
+  (c_raw 0.69 → c_eff 0.34) while leaving δ fixed.
+- Reports the sanity checks we now run: sign shuffle (86% → 51%) and chronology
+  shuffle (0 of 80 survive). De-seasonalises on 26 fifteen-minute bins.
+
+This is the cleanest statement of why the work matters: a current paper
+identifies the same size-inflation mechanism, corrects the prefactor for it, and
+assumes the exponent is immune. Our results say the exponent is not immune. The
+two are complementary rather than in conflict.
+
+## 5. arXiv:2501.17096 - why public-data estimation is hard
 
 Naviglio, Bormetti, Campigli, Rodikov & Lillo, *Why is the estimation of metaorder
 impact with public market data so challenging?*, 28 Jan 2025, revised 3 Dec 2025.
@@ -82,57 +143,99 @@ autocorrelation, and proposes a modified Transient Impact Model in which only a
 fraction of metaorder trading triggers market order flow.
 
 Same direction of failure as 2503.18199's own Fig. 8 and as 2509.05065's
-small-`Q` drift: **linear, not concave**. Three independent routes now point at
-the same bias. That is the prior going into the recovery study, and it is a
-prediction we can test rather than a result we have to hope for.
+small-`Q` drift: **linear, not concave**. Three independent routes point the same
+way, and our [findings.md §6](findings.md) now measures it against a truth.
 
-## 4. Context papers worth having read
+## 6. The latent order book, which Simulator B is built from
 
-- **arXiv:2411.13965** Sato & Kanazawa - complete TSE survey with real trader
-  IDs. The ground-truth benchmark the whole literature leans on.
-- **arXiv:2502.16246** Maitrier, Loeper, Kanazawa & Bouchaud, "The double
-  square-root law". Reference [14] of our paper, and the origin of the
-  reconstruction idea: shuffling *real* TSE trader IDs preserves the SQL. Worth
-  reading, because it is the strongest existing evidence that the exact mapping
-  does not matter, and therefore the strongest argument against our hypothesis.
+- **arXiv:1412.0141** Donier, Bonart, Mastromatteo & Bouchaud, *A fully
+  consistent, minimal model for non-linear market impact*. The specification
+  Simulator B implements: `∂_t φ = D ∂_yy φ + m_t δ(y − y_t)`, far-field slope
+  `−L`, price at the sign change of `φ`. For a constant execution rate the
+  price path reduces to `y_s = A√(Ds)`, giving `I(Q) ≈ √(2Q/L)` when `m₀ ≫ J`
+  and `≈ √(m₀/(Jπ))·√(Q/L)` when `m₀ ≪ J`, with `J = DL`. **Both limits give
+  exactly 1/2**, which is why Simulator B is a fixed-truth point test and not a
+  sweep. Post-execution decay `I(Q,t>T)/I(Q) = (√t − √(t−T))/√T`.
+- **arXiv:1704.02638** the fractional, sub-diffusive extension. This is the
+  route to a latent book with a *tunable* exponent in [0, 1/2], if one is ever
+  wanted. Not needed for the point test.
 
-## 5. What is left that is genuinely ours
+Two practical notes from building it, both recorded in
+`include/impact/sim/latent_book.hpp`: a single book shared by two-sided flow
+does not work at any parameters, and the choice of which price a trade prints at
+changes the fitted exponent from 0.50 to 0.23 on a market whose exponent is 1/2
+by construction.
 
-Stated tightly, so it survives contact with a referee:
+## 7. Estimator bias
+
+**arXiv:1208.3524** Virkar & Clauset, on binned power-law fitting: least squares
+on log bin means is significantly biased and maximum likelihood is far better.
+
+**This does not transfer directly**, and saying it does would be wrong. That
+literature is about fitting a power-law *distribution*, where the MLE reduces to
+Hill's estimator. Here the power law is the conditional mean of a regression,
+which is a different problem with a different likelihood. The part that does
+transfer is the instruction to stop binning before fitting - so the study fits
+the same observations four ways and reports the spread
+([findings.md §16](findings.md)).
+
+## 8. Context papers worth having read
+
+- **arXiv:2411.13965** Sato & Kanazawa, Phys. Rev. Lett. 135, 257401 (2025) -
+  complete TSE survey with real account-level IDs; δ = 1/2 at both the stock and
+  the individual-trader level. The ground-truth benchmark the literature leans
+  on.
+- **arXiv:2308.01112** Sato & Kanazawa - about nine years of TSE, clustering
+  accounts statistically into order-splitting and random traders.
+
+## 9. What is left that is genuinely ours
+
+Stated tightly, so it survives contact with a referee. Revised after the
+results, and two of the three original claims needed weakening.
 
 1. **The published mapping function has never been run against a known ground
-   truth.** 2509.05065 validates a *different*, parameter-informed proxy. The
-   `(N, F)` synthetic-trader-ID algorithm of 2503.18199 - the one anyone
-   reproducing the paper would use - has only ever been run on real data where
-   the answer is unknown.
-2. **δ_true has never been varied.** Every simulated check to date imposes or
-   assumes δ = 1/2. Whether the estimator tracks the truth or pulls toward 1/2
-   is untested, and it is the question that decides whether the method can be
-   used to *measure* an exponent rather than to *confirm* one.
-3. **Crypto.** Donier & Bonart (2015) established δ ≈ 0.5 on Mt.Gox with real
-   IDs, so the result is not new; running the validated-or-not estimator on
-   Binance is an application, not a finding. Treat it as such.
+   truth.** Still true. 2509.05065 validates a *different*, parameter-informed
+   proxy; 2502.16246 §4.2 permutes real identities, which is the same grouping
+   with `N` taken from the truth rather than invented. The `(N, F)`
+   synthetic-trader-ID algorithm of 2503.18199 - the one anyone reproducing the
+   paper would use - has only ever been run on real data where the answer is
+   unknown.
+2. **δ_true has never been varied.** Still true, and it is the claim that
+   carries the most weight. Every simulated check to date imposes or assumes
+   δ = 1/2. Whether the estimator tracks the truth or pulls toward 1/2 is what
+   decides whether the method can *measure* an exponent or only *confirm* one.
+   We find it tracks the truth and multiplies it.
+3. **Two mechanisms, not one.** The bias is measured both where the exponent is
+   imposed through a kernel and where it emerges from liquidity, on the same
+   order flow. That is new, and it is what stops the finding from being a
+   property of one simulator.
+4. **Quantified, not asserted.** 2502.16246 §4.2 says the shuffle changes
+   nothing; we can say by how much, with an interval, over a matched window, and
+   separate the effect of inventing identities from the effect of grouping.
 
-Honest framing for the write-up: not "nobody has validated this", but "the one
-simulated validation uses a different and parameter-informed proxy at a single
-known exponent; we test the published estimator across a range of exponents".
+**What we must not claim.** The bias is not universal. With impact scaling with
+trade size and sizes dispersed, the reconstruction is nearly unbiased
+([findings.md §10](findings.md)). And the exponent is weakly identified rather
+than unidentifiable: two markets whose reported exponents agree to within one
+error bar can differ in truth by 1.20, not by an arbitrary factor
+([findings.md §15](findings.md)). Both belong in the abstract, not in a
+limitations paragraph at the end.
 
-## 6. Consequences for how we build it
+## 10. Consequences for how it is built
 
 - **Implement the paper's mapping function, not a convenient variant.** That is
-  the whole point of difference from 2509.05065.
-- **Add a replication arm.** Implementing 2509.05065's Algorithm 2 proxy
-  (size-informed grouping with an inter-time threshold) alongside the
-  trader-ID mapping costs little and lets us say which of the two is
-  responsible for any bias. Strongly worth it.
-- **Pull Simulator B forward if Simulator A shows the superposition problem** of
-  [method.md §7](method.md). If oracle δ in Simulator A sits near 0.5 whatever β
-  is, a mechanism where the exponent is genuinely tunable becomes the critical
-  path rather than a robustness extra.
-- **Small `Q/V_D` is where the action is.** All three papers point at a drift to
-  linear there. Our fit must report δ as a function of the lower cutoff on
-  `Q/V_D` rather than picking one range, and the mid-price substitution issue
-  ([method.md §8 Q5](method.md)) contaminates the same region on Binance data -
-  these two effects have to be disentangled before any claim about small sizes.
-- **Cite and engage 2602.19590 explicitly.** Its grid-search critique and our
-  ground-truth study answer different halves of the same question.
+  the whole point of difference from 2509.05065. Done.
+- **Carry the identity shuffle as its own arm.** Done, and it turned out to be
+  the most informative single control in the study: it is Algorithm 2 with `N`
+  set by the truth, and at matched `N` the two agree
+  ([findings.md §13](findings.md)).
+- **Small `Q/V_D` is where the action is.** All of 2503.18199 Fig. 8,
+  2509.05065 and Naviglio et al. point at a drift to linear there, and our §2
+  artefact bends the opposite way in the same region. Report δ against the lower
+  cutoff rather than picking one range.
+- **Still to do.** De-seasonalise on fifteen-minute bins as a robustness arm
+  against the current daily `σ_D`/`V_D` normalisation, following 2502.16246 and
+  2606.24019. Add 2509.05065's size-informed proxy and 2606.24019's
+  dominant-side-run grouping as two more arms, so all five published
+  reconstruction methods are scored against the same known truth - that table is
+  a stronger contribution than testing one method.
