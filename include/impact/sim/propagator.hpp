@@ -64,6 +64,7 @@ struct PropagatorParams {
   // --- Sessions ---
   std::int32_t n_days = 50;
   double seconds_per_day = 86400.0;
+  double intraday_amplitude = 0.0;  ///< see FlowParams; zero keeps the tape flat
 
   double initial_price = 100.0;
   std::uint64_t seed = 0;
@@ -85,6 +86,7 @@ struct PropagatorParams {
     f.vol_log_sd = vol_log_sd;
     f.n_days = n_days;
     f.seconds_per_day = seconds_per_day;
+    f.intraday_amplitude = intraday_amplitude;
     f.seed = seed;
     return f;
   }

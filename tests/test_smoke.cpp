@@ -88,13 +88,10 @@ TEST(Io, JsonEscape) {
   EXPECT_EQ(impact::json_escape("line\nbreak"), "line\\nbreak");
 }
 
-// What is still stubbed fails loudly rather than returning plausible zeros.
-// Entries come off this list as each piece lands.
-TEST(Unimplemented, StubsThrow) {
-  // static_cast<void> discards the [[nodiscard]] result; the throw is the point.
-  EXPECT_THROW(static_cast<void>(impact::data::detect_time_unit(1700000000000)),
-               std::logic_error);
-}
+// Nothing is stubbed any more. This list used to hold the functions that threw
+// rather than returning plausible zeros, and it is empty because every one of
+// them landed; the real-data layer was the last. Its checks live in
+// test_binance.cpp now.
 
 // A profile measurement needs the child-index list that built the metaorders,
 // and saying so is better than silently measuring nothing.

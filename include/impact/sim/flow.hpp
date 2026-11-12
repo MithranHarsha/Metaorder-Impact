@@ -48,6 +48,25 @@ struct FlowParams {
 
   std::int32_t n_days = 50;
   double seconds_per_day = 86400.0;  ///< crypto trades 24/7; UTC days
+
+  /// Depth of the intraday activity profile, as a fraction of the mean rate.
+  ///
+  /// Real volume is several times higher near the open and close than in the
+  /// middle of a session, which is why 2502.16246 and 2606.24019 normalise on
+  /// fifteen-minute bins rather than on whole sessions. With this at zero the
+  /// tape is flat and that choice has nothing to bite on, so a de-seasonalising
+  /// arm measured on it would be vacuous.
+  ///
+  /// The rate is modulated as 1 + amplitude * cos(2 pi u) over the fraction u
+  /// through a session, so it peaks at both ends and the mean rate is exactly
+  /// unchanged - which keeps every other parameter meaning what it says.
+  /// Amplitude must stay below 1. Noise arrivals and metaorder starts are
+  /// modulated; child spacing within a metaorder is not, so the participation
+  /// rate of a metaorder still means what it says over its own span.
+  ///
+  /// Zero by default, so every result taken before this existed reproduces.
+  double intraday_amplitude = 0.0;
+
   std::uint64_t seed = 0;
 };
 

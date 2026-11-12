@@ -166,6 +166,149 @@ void check_shapes(const std::vector<Metaorder>& metaorders, const ChildIndices& 
 
 }  // namespace
 
+int IntradayStats::bin_of(const std::int32_t day, const std::int64_t ts_ns) const {
+  if (day < 0 || static_cast<std::size_t>(day) >= first_ts.size()) {
+    return -1;
+  }
+  const auto d = static_cast<std::size_t>(day);
+  if (bin_ns[d] <= 0) {
+    return -1;
+  }
+  const std::int64_t offset = ts_ns - first_ts[d];
+  if (offset < 0) {
+    return 0;
+  }
+  const auto bin = static_cast<int>(offset / bin_ns[d]);
+  return std::min(bin, bins_per_session - 1);
+}
+
+const DayStats* IntradayStats::cell_for(const std::int32_t day, const std::int64_t ts_ns) const {
+  const int bin = bin_of(day, ts_ns);
+  if (bin < 0) {
+    return nullptr;
+  }
+  const auto index = static_cast<std::size_t>(day) * static_cast<std::size_t>(bins_per_session) +
+                     static_cast<std::size_t>(bin);
+  if (index >= cells.size()) {
+    return nullptr;
+  }
+  return &cells[index];
+}
+
+IntradayStats intraday_stats(const Tape& tape, const int bins_per_session) {
+  if (bins_per_session < 1) {
+    throw std::invalid_argument("intraday_stats: bins_per_session must be at least 1");
+  }
+  IntradayStats out;
+  out.bins_per_session = bins_per_session;
+  if (tape.empty()) {
+    return out;
+  }
+
+  std::int32_t max_day = 0;
+  for (const auto& trade : tape) {
+    max_day = std::max(max_day, trade.day);
+  }
+  const auto n_days = static_cast<std::size_t>(max_day) + 1;
+  const auto n_bins = static_cast<std::size_t>(bins_per_session);
+
+  // A session's bin width comes from its own observed span, so nothing has to
+  // be told how long a trading day is - which also keeps this working on a
+  // crypto tape, where it is the whole UTC day, and on an equity one, where it
+  // is not.
+  out.first_ts.assign(n_days, 0);
+  out.bin_ns.assign(n_days, 0);
+  std::vector<std::int64_t> last_ts(n_days, 0);
+  std::vector<char> seen(n_days, 0);
+  for (const auto& trade : tape) {
+    const auto d = static_cast<std::size_t>(trade.day);
+    if (seen[d] == 0) {
+      seen[d] = 1;
+      out.first_ts[d] = trade.ts_ns;
+      last_ts[d] = trade.ts_ns;
+    } else {
+      out.first_ts[d] = std::min(out.first_ts[d], trade.ts_ns);
+      last_ts[d] = std::max(last_ts[d], trade.ts_ns);
+    }
+  }
+  for (std::size_t d = 0; d < n_days; ++d) {
+    const std::int64_t span = last_ts[d] - out.first_ts[d];
+    // A session with no span still needs a positive width so every trade lands
+    // in bin 0 rather than being dropped.
+    out.bin_ns[d] = std::max<std::int64_t>(1, span / bins_per_session + 1);
+  }
+
+  out.cells.assign(n_days * n_bins, DayStats{});
+  std::vector<double> high(out.cells.size(), 0.0);
+  std::vector<double> low(out.cells.size(), 0.0);
+  for (std::size_t d = 0; d < n_days; ++d) {
+    for (std::size_t b = 0; b < n_bins; ++b) {
+      out.cells[d * n_bins + b].day = static_cast<std::int32_t>(d);
+    }
+  }
+
+  for (const auto& trade : tape) {
+    const int bin = out.bin_of(trade.day, trade.ts_ns);
+    if (bin < 0) {
+      continue;
+    }
+    const std::size_t index =
+        static_cast<std::size_t>(trade.day) * n_bins + static_cast<std::size_t>(bin);
+    auto& cell = out.cells[index];
+    if (cell.n_trades == 0) {
+      cell.first_price = trade.price;
+      high[index] = trade.price;
+      low[index] = trade.price;
+    } else {
+      high[index] = std::max(high[index], trade.price);
+      low[index] = std::min(low[index], trade.price);
+    }
+    cell.volume += trade.qty;
+    ++cell.n_trades;
+  }
+
+  // sigma is the RANGE over the bin's first price, the same definition eq. 1
+  // uses for a session - only the window changes.
+  for (std::size_t i = 0; i < out.cells.size(); ++i) {
+    if (out.cells[i].n_trades > 0 && out.cells[i].first_price > 0.0) {
+      out.cells[i].sigma = (high[i] - low[i]) / out.cells[i].first_price;
+    }
+  }
+  return out;
+}
+
+std::vector<Observation> measure_intraday(const std::vector<Metaorder>& metaorders,
+                                          const IntradayStats& stats,
+                                          const MeasureFilters& filters) {
+  std::vector<Observation> out;
+  out.reserve(metaorders.size());
+  for (const auto& mo : metaorders) {
+    if (mo.crosses_day && filters.drop_crossing_day) {
+      continue;
+    }
+    if (mo.n_children < filters.min_children || mo.duration_s < filters.min_duration_s) {
+      continue;
+    }
+    const DayStats* cell = stats.cell_for(mo.day, mo.start_ts_ns);
+    if (cell == nullptr || cell->n_trades == 0 || !(cell->volume > 0.0) ||
+        !(cell->sigma > 0.0)) {
+      continue;
+    }
+    Observation obs;
+    obs.x = mo.Q / cell->volume;
+    obs.y = mo.impact() / cell->sigma;
+    obs.phi = mo.phi;
+    obs.duration_s = mo.duration_s;
+    obs.n_children = mo.n_children;
+    obs.day = mo.day;  // the bootstrap unit stays the session
+    if (!(obs.x > 0.0) || !std::isfinite(obs.y)) {
+      continue;
+    }
+    out.push_back(obs);
+  }
+  return out;
+}
+
 std::vector<ProfilePoint> execution_profile(const Tape& tape,
                                             const std::vector<Metaorder>& metaorders,
                                             const ChildIndices& children,

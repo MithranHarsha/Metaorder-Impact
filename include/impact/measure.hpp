@@ -34,6 +34,43 @@ struct Observation {
                                                const std::vector<DayStats>& days,
                                                const MeasureFilters& filters);
 
+/// Normalisation per intraday bin rather than per session.
+///
+/// Eq. 1 divides by a whole session's volume and range, but both follow a
+/// strong intraday profile - volume is several times higher at the open and
+/// close than in the middle - so a metaorder's Q/V_D depends on when it ran as
+/// well as on how large it was. 2502.16246 and 2606.24019 both normalise on
+/// roughly fifteen-minute bins instead, and this is that, carried as a
+/// robustness arm against the daily version.
+///
+/// Bins are equal slices of each session's own observed span, so the arm does
+/// not need to be told when a session starts or how long it is. The bootstrap
+/// unit stays the session: Observation::day is still the session index, because
+/// bins within a day share a price path and resampling them independently would
+/// understate the error bars.
+struct IntradayStats {
+  int bins_per_session = 1;
+  std::vector<DayStats> cells;         ///< indexed by day * bins_per_session + bin
+  std::vector<std::int64_t> first_ts;  ///< per session, the first trade's timestamp
+  std::vector<std::int64_t> bin_ns;    ///< per session, the width of one bin
+
+  /// Which bin of its session a timestamp falls in, clamped to the range.
+  /// Returns -1 if the session has no trades.
+  [[nodiscard]] int bin_of(std::int32_t day, std::int64_t ts_ns) const;
+
+  /// The normalisation cell for a timestamp, or nullptr if there is none.
+  [[nodiscard]] const DayStats* cell_for(std::int32_t day, std::int64_t ts_ns) const;
+};
+
+[[nodiscard]] IntradayStats intraday_stats(const Tape& tape, int bins_per_session);
+
+/// measure(), with sigma and V taken from the bin the metaorder started in.
+/// A metaorder that runs past the end of its bin is still normalised by the bin
+/// it started in, which is the same no-look-ahead rule the daily version uses.
+[[nodiscard]] std::vector<Observation> measure_intraday(
+    const std::vector<Metaorder>& metaorders, const IntradayStats& stats,
+    const MeasureFilters& filters);
+
 /// Mean impact as a function of progress through a metaorder (eq. 3), and of
 /// time after it ends (eq. 4).
 struct ProfilePoint {

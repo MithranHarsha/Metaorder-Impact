@@ -46,6 +46,23 @@ struct MappingParams {
 [[nodiscard]] std::vector<std::int32_t> assign_trader_ids(const Tape& tape,
                                                           const MappingParams& params);
 
+/// Turn a set of child trade indices into a Metaorder, applying the price,
+/// duration and participation conventions that every arm of the study must
+/// share.
+///
+/// Every grouping method in this project goes through here, including the
+/// oracle. That is deliberate: a difference in where p_s is read, or in how
+/// the participation rate is defined, would show up in a comparison as a bias
+/// that is really a convention mismatch, and this is the one place such a
+/// difference could hide.
+///
+/// Returns false, leaving `out` untouched, when the group is unusable: the
+/// price just before the first child and the price standing after the last one
+/// both have to exist on the tape, so a run that opens or closes the tape is
+/// dropped. `children` must be ascending tape indices.
+[[nodiscard]] bool finalise_metaorder(const Tape& tape, const Children& children,
+                                      std::int64_t id, Metaorder* out);
+
 /// Algorithm 1 steps 4-7: group trades into metaorders. Reads only ts/price/
 /// qty/sign/day - never Trade::true_metaorder.
 ///

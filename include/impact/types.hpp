@@ -43,6 +43,7 @@ struct Metaorder {
   double log_p_start = 0.0;    ///< log p_s: just before the first child
   double log_p_end = 0.0;      ///< log p_e: just before the trade FOLLOWING the last child
   double duration_s = 0.0;     ///< clock time, last child - first child
+  std::int64_t start_ts_ns = 0;  ///< first child's timestamp, for intraday normalisation
   double phi = 0.0;            ///< participation rate: Q / (volume traded over the span)
   std::int64_t first_index = 0;  ///< index into the tape
   std::int64_t last_index = 0;

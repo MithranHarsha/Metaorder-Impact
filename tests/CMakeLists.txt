@@ -19,6 +19,8 @@ add_executable(impact_tests
   test_reconstruct.cpp
   test_latent_book.cpp
   test_measurement.cpp
+  test_methods.cpp
+  test_binance.cpp
 )
 target_link_libraries(impact_tests PRIVATE impact GTest::gtest_main)
 

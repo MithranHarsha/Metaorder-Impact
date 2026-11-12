@@ -83,6 +83,47 @@ std::vector<double> draw_cumulative(std::mt19937_64& rng, const MappingParams& p
 
 }  // namespace
 
+bool finalise_metaorder(const Tape& tape, const Children& children, const std::int64_t id,
+                        Metaorder* const out) {
+  if (out == nullptr || children.empty()) {
+    return false;
+  }
+  const auto first = static_cast<std::size_t>(children.front());
+  const auto last = static_cast<std::size_t>(children.back());
+  // p_s is the price just before the first child, and p_e the price standing
+  // after the last one, so both neighbours have to exist on the tape.
+  if (first == 0 || last + 1 >= tape.size() || last < first) {
+    return false;
+  }
+
+  Metaorder mo;
+  mo.id = id;
+  mo.day = tape[first].day;
+  mo.sign = tape[first].sign;
+  mo.n_children = static_cast<std::int64_t>(children.size());
+  mo.first_index = static_cast<std::int64_t>(first);
+  mo.last_index = static_cast<std::int64_t>(last);
+  for (const std::int64_t index : children) {
+    mo.Q += tape[static_cast<std::size_t>(index)].qty;
+  }
+  mo.log_p_start = std::log(tape[first - 1].price);
+  mo.log_p_end = std::log(tape[last].price);
+  mo.start_ts_ns = tape[first].ts_ns;
+  mo.duration_s = static_cast<double>(tape[last].ts_ns - tape[first].ts_ns) * 1.0e-9;
+
+  // Realised participation: this metaorder's trades as a share of all trades on
+  // the tape over its own span. Measured, not taken from the generator.
+  const auto span = static_cast<double>(last - first + 1);
+  mo.phi = span > 0.0 ? static_cast<double>(mo.n_children) / span : 0.0;
+
+  // A metaorder straddling a session boundary is flagged, and dropped in
+  // measure() if the filter asks for it. The session used for normalisation is
+  // always the one the metaorder started in.
+  mo.crosses_day = tape[last].day != tape[first].day;
+
+  *out = mo;
+  return true;
+}
 
 std::vector<Metaorder> oracle_metaorders(const Tape& tape, ChildIndices* const children) {
   if (children != nullptr) {
@@ -153,6 +194,7 @@ std::vector<Metaorder> oracle_metaorders(const Tape& tape, ChildIndices* const c
     const auto last = static_cast<std::size_t>(mo.last_index);
     mo.log_p_start = std::log(tape[first - 1].price);
     mo.log_p_end = std::log(tape[last].price);
+    mo.start_ts_ns = tape[first].ts_ns;
     mo.duration_s =
         static_cast<double>(tape[last].ts_ns - tape[first].ts_ns) * 1.0e-9;
 
@@ -370,6 +412,7 @@ std::vector<Metaorder> reconstruct(const Tape& tape, const std::vector<std::int3
     mo.crosses_day = tape[run.last].day != tape[run.first].day;
     mo.log_p_start = std::log(tape[run.first - 1].price);
     mo.log_p_end = std::log(tape[run.last].price);
+    mo.start_ts_ns = tape[run.first].ts_ns;
     mo.duration_s =
         static_cast<double>(tape[run.last].ts_ns - tape[run.first].ts_ns) * 1.0e-9;
     const auto span = static_cast<double>(run.last - run.first + 1);
