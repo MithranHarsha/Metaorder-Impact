@@ -7,6 +7,17 @@ C++ and is in a file under `results/`.
 
 Every figure is produced by a script, never by hand in a notebook.
 
+`fetch_binance.sh` is the exception to "these scripts only draw": it downloads
+the public aggTrades archives, checks each against its published checksum and
+refuses to extract one that does not match. A truncated download produces a
+short tape rather than an error, and a short tape produces a plausible wrong
+number.
+
+```sh
+scripts/fetch_binance.sh BTCUSDT 2026-11-01 2026-11-11 spot data/raw
+build/release/run_binance data/raw BTCUSDT results
+```
+
 ```sh
 python scripts/make_figures.py --results results --out figures
 ```
@@ -34,6 +45,10 @@ without the build going red.
 | `profile_{execution,decay}_<arm>.csv` | `run_checks` | `z,mean_I,stderr_I,count` |
 | `profile_summary.csv` | `run_checks` | the concavity exponent and what survives to four durations |
 | `identity_shuffle.csv` | `run_checks` | invented identities against permuted real ones |
+| `methods.csv` | `run_methods` | all five published groupings against one known truth |
+| `method_selection.csv` | `run_methods` | what each label-free tuning criterion selects, and what it delivers |
+| `normalisation.csv` | `run_estimators` | whole-session against intraday normalisation, on a flat tape and a profiled one |
+| `real_table.csv` | `run_binance` | the same methods on a real Binance tape, with no truth to score against |
 
 ## Figures
 
@@ -50,6 +65,9 @@ without the build going red.
 | `fig9_estimators` | how much of the gap belongs to the binning |
 | `fig10_identifiability` | how loosely anonymous data pins the exponent down |
 | `fig11_identity_shuffle` | invented identities against permuted real ones |
+| `fig12_methods` | all five groupings, ratio to the truth, on both mechanisms |
+| `fig13_real_data` | the same methods on BTCUSDT, where none of them is the truth |
+| `fig14_normalisation` | does normalising on intraday bins help? |
 
 ## Style
 

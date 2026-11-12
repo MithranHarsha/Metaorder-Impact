@@ -704,6 +704,182 @@ def fig11(data: dict, out: Path) -> None:
     save(fig, out, "fig11_identity_shuffle")
 
 
+# -------------------------------------------------------------------------- 12
+
+
+@figure("fig12_methods", ("methods.csv",))
+def fig12(data: dict, out: Path) -> None:
+    """All five published groupings, scored against one known truth."""
+    df = data["methods.csv"]
+    df = df[(df.comparable == 1) & (df.method != "oracle")].copy()
+    df["label"] = df.method + "  " + df.settings
+    order = list(dict.fromkeys(df.sort_values(["method", "ratio_to_oracle"]).label))
+
+    fig, ax = plt.subplots(figsize=(6.6, 0.26 * len(order) + 1.6))
+    ax.axvline(1.0, color=style.REFERENCE, lw=1.0, ls="--")
+    ax.annotate(
+        "exact recovery",
+        xy=(1.0, len(order) - 0.5),
+        xytext=(4, 0),
+        textcoords="offset points",
+        color=style.REFERENCE,
+        fontsize=7.5,
+        va="center",
+    )
+    for colour, simulator, label in (
+        (style.CATEGORICAL[0], "propagator", "decay kernel"),
+        (style.CATEGORICAL[1], "latent_book", "latent order book"),
+    ):
+        sub = df[df.simulator == simulator]
+        ys = [order.index(name) for name in sub.label]
+        ax.plot(
+            sub.ratio_to_oracle,
+            ys,
+            "o",
+            color=colour,
+            label=label,
+            markeredgecolor=style.SURFACE,
+            markeredgewidth=0.8,
+        )
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels(order, fontsize=7)
+    ax.set_ylim(-0.8, len(order) - 0.2)
+    ax.set_xlabel("exponent reported / true exponent")
+    ax.set_title("Five ways of grouping anonymous flow, one known answer", loc="left")
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower right")
+    fig.text(
+        0.0,
+        -0.02,
+        "Settings whose metaorders miss the shared size window entirely are left out; "
+        "they are in methods.csv.\nDominant-side runs over short bins are the least biased "
+        "of the five, on both mechanisms.",
+        fontsize=7.5,
+        color=style.INK_MUTED,
+        va="top",
+    )
+    save(fig, out, "fig12_methods")
+
+
+# -------------------------------------------------------------------------- 13
+
+
+@figure("fig13_real_data", ("real_table.csv",))
+def fig13(data: dict, out: Path) -> None:
+    """The same methods on a real tape, where nobody knows the answer."""
+    df = data["real_table.csv"].copy()
+    df = df[df.own_delta.notna()]
+    df["label"] = df.method + "  " + df.settings
+    df = df.sort_values(["method", "own_delta"]).reset_index(drop=True)
+
+    colours = {
+        "synthetic_ids": style.CATEGORICAL[0],
+        "size_proxy": style.CATEGORICAL[1],
+        "dominant_runs": style.CATEGORICAL[2],
+    }
+    fig, ax = plt.subplots(figsize=(6.2, 0.3 * len(df) + 1.6))
+    ax.axvline(0.5, color=style.REFERENCE, lw=1.0, ls="--")
+    ax.annotate(
+        "the square root",
+        xy=(0.5, len(df) - 0.4),
+        xytext=(4, 0),
+        textcoords="offset points",
+        color=style.REFERENCE,
+        fontsize=7.5,
+        va="center",
+    )
+    for method, colour in colours.items():
+        sub = df[df.method == method]
+        if sub.empty:
+            continue
+        ax.errorbar(
+            sub.own_delta,
+            sub.index,
+            xerr=[sub.own_delta - sub.own_delta_lo, sub.own_delta_hi - sub.own_delta],
+            fmt="o",
+            color=colour,
+            ecolor=colour,
+            elinewidth=1.1,
+            capsize=0,
+            label=method.replace("_", " "),
+            markeredgecolor=style.SURFACE,
+            markeredgewidth=0.8,
+        )
+    ax.set_yticks(range(len(df)))
+    ax.set_yticklabels(df.label, fontsize=7)
+    ax.set_ylim(-0.8, len(df) - 0.2)
+    ax.set_xlabel("exponent reported, each method over the sizes it produces")
+    symbol = df.symbol.iloc[0]
+    sessions = int(df.sessions.iloc[0])
+    ax.set_title(f"{symbol}, {sessions} sessions: the methods do not agree", loc="left")
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower right")
+    fig.text(
+        0.0,
+        -0.02,
+        "Real data has no labels, so none of these is the truth. The published method at its "
+        "published\nsettings lands on the square root - which the simulated runs show it also "
+        "does when the truth is 0.40.",
+        fontsize=7.5,
+        color=style.INK_MUTED,
+        va="top",
+    )
+    save(fig, out, "fig13_real_data")
+
+
+# -------------------------------------------------------------------------- 14
+
+
+@figure("fig14_normalisation", ("normalisation.csv",))
+def fig14(data: dict, out: Path) -> None:
+    """Does normalising on intraday bins instead of whole sessions help?"""
+    df = data["normalisation.csv"]
+    df = df[df.arm == "reconstructed"]
+    fig, ax = plt.subplots(figsize=(5.2, 3.5))
+    ax.axhline(1.0, color=style.REFERENCE, lw=1.0, ls="--")
+    ax.annotate(
+        "unbiased",
+        xy=(df.minutes_per_bin.max(), 1.0),
+        xytext=(-2, 5),
+        textcoords="offset points",
+        ha="right",
+        color=style.REFERENCE,
+        fontsize=7.5,
+    )
+    for colour, amplitude, label in (
+        (style.CATEGORICAL[0], 0.0, "flat activity (the control)"),
+        (style.CATEGORICAL[1], 0.6, "realistic intraday profile"),
+    ):
+        sub = df[df.intraday_amplitude == amplitude].sort_values("minutes_per_bin")
+        if sub.empty:
+            continue
+        ax.plot(
+            sub.minutes_per_bin,
+            sub.ratio_to_oracle,
+            "o-",
+            color=colour,
+            label=label,
+            markeredgecolor=style.SURFACE,
+            markeredgewidth=0.8,
+        )
+        style.label_last(
+            ax,
+            sub.minutes_per_bin.iloc[-1],
+            sub.ratio_to_oracle.iloc[-1],
+            label,
+            colour,
+            dx=6,
+        )
+    ax.set_xscale("log")
+    ax.set_xlabel("minutes per normalisation bin")
+    ax.set_ylabel("reported exponent / true exponent")
+    ax.set_title("De-seasonalising helps a little, and only where there is seasonality",
+                 loc="left")
+    ax.set_xlim(right=df.minutes_per_bin.max() * 4.5)
+    ax.legend(loc="lower left")
+    save(fig, out, "fig14_normalisation")
+
+
 # ---------------------------------------------------------------------- driver
 
 
