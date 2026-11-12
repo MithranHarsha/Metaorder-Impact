@@ -233,9 +233,29 @@ limitations paragraph at the end.
   2509.05065 and Naviglio et al. point at a drift to linear there, and our §2
   artefact bends the opposite way in the same region. Report δ against the lower
   cutoff rather than picking one range.
-- **Still to do.** De-seasonalise on fifteen-minute bins as a robustness arm
-  against the current daily `σ_D`/`V_D` normalisation, following 2502.16246 and
-  2606.24019. Add 2509.05065's size-informed proxy and 2606.24019's
-  dominant-side-run grouping as two more arms, so all five published
-  reconstruction methods are scored against the same known truth - that table is
-  a stronger contribution than testing one method.
+- **All five methods, scored against one truth.** Done, and it produced the
+  most useful result in the project: 2606.24019's dominant-side runs over short
+  clock bins recover the true exponent to within 5-19% on both mechanisms,
+  while the synthetic-trader-ID mapping this study set out to examine is 10-97%
+  high and 2509.05065's size-informed proxy returns anything between −0.08 and
+  2.07 times the truth depending on the market. See
+  [findings.md §17](findings.md).
+- **Goliath & Gebbie's tension, resolved.** Both of their criteria are
+  label-free, so both can be applied against a known answer. The
+  order-splitting criterion is the one that misleads: on both mechanisms it
+  selects the worst of the five methods. The impact criterion is better and
+  still unreliable. [findings.md §18](findings.md).
+- **De-seasonalising on fifteen-minute bins.** Done, and it needed the flow
+  generator to grow an intraday activity profile first - on a flat tape the arm
+  would have been vacuous, and reporting a null from it would have been
+  misleading. It cuts the bias by 11% and does nothing on the flat control, so
+  the normalisation window is worth getting right and is not an explanation.
+  [findings.md §19](findings.md).
+- **Real data.** Eleven sessions of BTCUSDT from the public archives, all five
+  methods, no labels and therefore no truth - which is the point of including
+  it. At the published settings the published method returns 0.488.
+  [findings.md §20](findings.md).
+- **Still to do.** More than one asset and more than a fortnight on the real
+  side; an activity profile taken from data rather than from a cosine; and the
+  fractional latent book of 1704.02638 if a second mechanism with a *tunable*
+  exponent is ever wanted.

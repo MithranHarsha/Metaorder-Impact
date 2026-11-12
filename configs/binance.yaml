@@ -17,7 +17,7 @@ download:
 parsing:
   # A taker sweeping several levels appears as several aggTrades sharing one
   # timestamp. Merging reconstructs the actual market order, which is the unit
-  # the paper's algorithm consumes. Both settings get tested (plan s3 DECISION).
+  # the paper's algorithm consumes. Both settings get tested.
   merge: merge_same_timestamp_same_side   # or keep_raw
   # Timestamp unit is detected from magnitude, never assumed: spot switched
   # from ms to us during 2025.

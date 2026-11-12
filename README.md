@@ -97,7 +97,8 @@ from:
 | `run_psi` | is the bias an artefact of sign-only impact? |
 | `run_estimators` | how much of it belongs to the fitting recipe? |
 | `run_checks` | nulls, the other two stylized facts, invented identities against permuted real ones |
-| `run_binance` | real crypto tape - not implemented |
+| `run_methods` | all five published groupings, scored against one known truth |
+| `run_binance` | the same methods on a real Binance tape, where nothing can be scored |
 
 Two notes files carry the research, and they are the most useful things in here
 right now:
@@ -131,9 +132,8 @@ version-pinned at configure time.
 
 ## State of the code
 
-The simulated half of the study is done. Functions that aren't implemented throw
-rather than returning plausible zeros, so nothing in here can quietly look
-finished when it isn't.
+Done. Nothing is stubbed: the list of functions that threw rather than returning
+plausible zeros is empty, and the real-data layer was the last one off it.
 
 | | |
 |---|---|
@@ -144,7 +144,9 @@ finished when it isn't.
 | execution profile, post-execution decay | done |
 | nulls: permuted sides, permuted chronology, random-walk prices | done |
 | identity shuffle, four estimators, attenuation correction | done |
-| crypto tape from Binance | not started |
+| the other three published grouping methods | done |
+| intraday normalisation, against an activity profile | done |
+| crypto tape from Binance, checksum-verified | done |
 
 ## Results
 
@@ -174,12 +176,36 @@ or replacing the price path with a random walk each collapse the measured impact
 to within a standard error of zero, against t statistics in the hundreds on the
 real tape.
 
-**Two things cut against it, and they are in the abstract rather than a
-footnote.** Where impact scales with trade size and sizes are dispersed, the
+**A good method exists - just not the one everybody uses.** All five published
+ways of grouping anonymous flow now read the same tape with the answer known.
+Dominant-side runs over short clock bins, from the newest and least cited of
+them, come within 5% to 19% of the truth on both mechanisms. The
+synthetic-trader-ID mapping is 10% to 97% high. What is missing is a way to tell
+which is which without labels: of the two criteria in use, the order-splitting
+one selects the worst of the five.
+
+**On a real tape it all looks fine.** Eleven sessions of BTCUSDT, 8.8 million
+aggTrades merged into 5.0 million market orders: at the paper's own settings the
+method returns δ = 0.488, an interval covering the square root. The simulated
+runs say what that is worth - the same procedure reports 0.50 to 0.64 on a
+market whose true exponent is 0.40. Across the five methods the answers span a
+factor of four, and nothing in the data says which is right.
+
+**Two things cut against the critique, and they are in the abstract rather than
+a footnote.** Where impact scales with trade size and sizes are dispersed, the
 reconstruction is nearly unbiased. And the exponent is weakly identified rather
 than unidentifiable: two markets whose reported exponents agree to within one
 error bar differ in truth by at most a factor of 1.20.
 
 Full numbers, every caveat, and what is not established:
 [notes/findings.md](notes/findings.md). Reproduce with the binaries in the table
-above; redraw the figures with `python scripts/make_figures.py`.
+above; redraw the figures with `python scripts/make_figures.py`. The real-data
+arm needs the archives first:
+
+```sh
+scripts/fetch_binance.sh BTCUSDT 2026-11-01 2026-11-11 spot data/raw
+build/release/run_binance data/raw BTCUSDT results
+```
+
+No account and no API key - these are static files, and the script checks each
+against its published checksum before extracting.

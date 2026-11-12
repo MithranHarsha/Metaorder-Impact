@@ -138,7 +138,7 @@ for our project**, because it means agreement on `Y` is weak evidence and only
 
 ## 7. What checks 3 and 4 do and do not say about Simulator A
 
-The earlier draft of this file read check 4 as a direct hit on the plan - that
+The earlier draft of this file read check 4 as a direct hit on this study - that
 Simulator A is exactly the case where reconstruction is known to fail. **That
 reading is wrong, and the distinction is the crux of this project.**
 

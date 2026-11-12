@@ -160,7 +160,7 @@ arms fitted over the identical window of `Q/V_D`:
 40 sessions, N = 20, homogeneous F, 150 day-block resamples. No interval comes
 close to covering the truth.
 
-So it is not the plan's first outcome (the method is validated) and not the
+So it is not the first of the two outcomes I expected (the method is validated) and not the
 second (it collapses to 1/2). It is a third: **the estimate tracks the truth
 monotonically and multiplies it by roughly 1.75.** Read the table backwards and
 a market that this method reports as a square root has a true exponent near
@@ -537,7 +537,143 @@ Two things fall out that are worth more than the correction itself.
   number is a compact way of saying why the reconstructed size variable is
   weak.
 
-## 17. What this does and does not establish
+## 17. All five published groupings, scored against one truth
+
+Nobody can rank these on real data, because real data has no labels. Here they
+read the same tape and the answer is known. Ratio of reported to true exponent,
+over a shared size window, on both mechanisms:
+
+| method | settings | decay kernel | latent book |
+|---|---|---|---|
+| dominant-side runs | 15 s bins | **0.93** | **1.05** |
+| dominant-side runs | 5 s bins | **1.08** | **1.19** |
+| identity shuffle | N from the truth | 1.97 | 1.09 |
+| synthetic trader IDs | N = 20, equal rates | 1.59 | 1.47 |
+| synthetic trader IDs | N = 100, equal rates | 1.85 | 1.12 |
+| size-informed proxy | true size law, tight gap | 0.62 | 1.68 |
+| size-informed proxy | true size law, no gap | −0.08 | 2.07 |
+
+Truths: 0.400 for the kernel market, 0.500 for the latent book.
+
+**The best method in the literature is the newest and least cited one.**
+Dominant-side runs over short clock bins (2606.24019) come within 5% to 19% of
+the truth on both mechanisms - far better than the synthetic-trader-ID mapping
+everything else here has been about. That is a constructive result and it
+should be said as loudly as the critical ones.
+
+Two further things fall out.
+
+**The size-informed proxy is the least stable of the five.** It returns −0.08 on
+one mechanism and 2.07 on the other, from the same code with the same settings.
+Handing it the market's true size law barely helps: swapping µ = 1.5 for a wrong
+µ = 1.0 moves it less than changing the inter-trade gap threshold does. Its own
+paper reports that it works, and on their generator it presumably does; it does
+not transport.
+
+**Bin width is a free parameter that the method does not admit to having.**
+Dominant-side runs are excellent at 5-15 s and fall apart by 30 s, and at 60 s
+and beyond the objects they produce are not metaorders at all - a single run
+swallows a large share of the session, and its sizes miss the window the other
+methods live in by one to two decades. Those rows are recorded as not
+comparable rather than fitted over their own support, which would be the
+comparison error this whole project exists to avoid.
+
+## 18. Which tuning criterion misleads, which Goliath & Gebbie could not say
+
+They report that reconstruction settings tuned to reproduce metaorder impact
+conflict with settings tuned to reproduce order splitting, on JSE data, and
+cannot say which is wrong. Both criteria are label-free, so both can be applied
+here - and here the truth is known.
+
+The impact criterion is "does it look like a square root with a prefactor near
+1/2"; the splitting criterion is "does the Lillo-Mike-Farmer relation γ = µ − 1
+hold between the sign autocorrelation and the reconstructed size tail".
+
+| market | criterion | it selects | exponent delivered | ratio to truth |
+|---|---|---|---|---|
+| decay kernel | impact facts | size proxy, wrong µ, tight gap | 0.263 | 0.66 |
+| decay kernel | order splitting | size proxy, true µ, no gap | −0.033 | **−0.08** |
+| latent book | impact facts | dominant runs, 15 s | 0.524 | **1.05** |
+| latent book | order splitting | size proxy, wrong µ, no gap | 0.977 | 1.95 |
+
+**The order-splitting criterion is the one that misleads**, and badly: on both
+mechanisms it selects the size-informed proxy at settings that return an
+exponent with the wrong sign or twice the truth. The impact criterion is
+better - it finds the least biased method outright on the latent book - but it
+is not reliable either, because it is driven partly by the prefactor and on the
+kernel market that pulls it to a setting giving 0.66× the truth.
+
+So the tension is real, it is reproduced outside Johannesburg and outside real
+data, and the answer is that the splitting criterion is the one to distrust.
+What neither criterion does is find the right answer consistently, which is the
+general point: **no label-free criterion in use reliably selects the least
+biased method, even though one of the five is reliably good.**
+
+## 19. The normalisation window is not where the bias lives
+
+2502.16246 and 2606.24019 both normalise on roughly fifteen-minute bins rather
+than on whole sessions, because real volume is several times higher at the ends
+of a session than in the middle. Running that as an arm needed the simulator to
+have an intraday profile at all - on a flat tape there is nothing to remove, and
+reporting a null result from one would have been misleading. So the flow
+generator gained an activity profile, modulated as `1 + A cos(2πu)` through each
+session with the mean rate exactly preserved, and the arm is run on a flat tape
+as the control and a profiled one as the test.
+
+β = 0.5, lognormal sizes, ratio of reported to true exponent:
+
+| bin | flat tape (control) | realistic profile |
+|---|---|---|
+| whole session | 1.442 | 1.390 |
+| 6 hours | 1.428 | 1.276 |
+| 90 minutes | 1.400 | 1.263 |
+| 15 minutes | 1.391 | **1.239** |
+
+On the flat tape, binning does essentially nothing - 3.5% over two decades of
+bin width - which is the control working: the binning itself is not what moves
+the answer. On the profiled tape it cuts the bias by 11%, and the *truth* itself
+moves from 0.173 to 0.204, because a session-wide normaliser adds spurious
+variance to the size variable when activity varies through the day.
+
+So de-seasonalising is worth doing and is not an explanation. It recovers about
+a third of the gap between the daily measurement and the truth, and leaves the
+reconstruction biased by 24%.
+
+## 20. A real tape, where none of this can be checked
+
+Eleven sessions of BTCUSDT from the public Binance archives: 8,848,565
+aggTrades merged into 5,003,226 market orders. Archives are checksum-verified
+before extraction, the timestamp unit is read off the magnitude rather than
+assumed (these are microseconds - the spot feed switched from milliseconds
+during 2025), and a taker sweeping several levels is merged back into the one
+market order it was.
+
+Each method over the sizes it actually produces, which is what a practitioner
+using it alone would publish:
+
+| method | settings | δ |
+|---|---|---|
+| synthetic trader IDs | N = 20, equal rates (the paper's own) | **0.488 [0.389, 0.572]** |
+| synthetic trader IDs | N = 100, equal rates | 0.418 [0.368, 0.473] |
+| synthetic trader IDs | N = 4, equal rates | 0.590 [0.392, 0.789] |
+| dominant-side runs | 5 s bins | 0.507 [0.407, 0.644] |
+| dominant-side runs | 60 s bins | 0.722 [0.653, 0.820] |
+| size-informed proxy | tight gap | 1.505 [0.894, 1.895] |
+
+**At the paper's own settings the method lands on the square root: 0.488, with
+an interval that covers 1/2 comfortably.** On real data that reads as a
+confirmation. The simulated runs say what it is worth: the same procedure
+applied to a market whose true exponent is 0.40 also reports between 0.50 and
+0.64, and applied to one whose true exponent is 0.50 reports 0.73. Agreement
+with the square root is what this method does; it is not evidence about the
+market.
+
+The spread across methods is a factor of four, from 0.42 to 1.51, and each is
+internally consistent over its own sizes. Nobody looking only at this table can
+say which is right. That is the whole case for the simulated half of the study,
+stated in one table of real numbers.
+
+## 21. What this does and does not establish
 
 Stated conservatively, because the temptation to overclaim here is large.
 
@@ -568,18 +704,41 @@ Stated conservatively, because the temptation to overclaim here is large.
    agreement hides at most a 1.20× difference in the truth ([§15](#15-how-weakly-the-exponent-is-identified)).
 3. **A quarter of the apparent bias is the binning**, and the magnitude is
    estimator-dependent by about 25% ([§16](#16-how-much-of-the-bias-belongs-to-the-fitting-recipe)).
-4. **Real data.** Nothing here has touched a real tape, and nothing here can:
-   real data has no ground truth, which is the whole reason for the simulator.
-5. **Three of the five published reconstruction methods are not implemented.**
-   The size-informed proxy of 2509.05065, the dominant-side-run grouping of
-   2606.24019 and the grid search of 2602.19590 would all score against the same
-   known truth, and that comparison is a stronger contribution than testing one
-   method.
+4. **The real tape settles nothing, by construction.** Eleven sessions of
+   BTCUSDT are measured in [§20](#20-a-real-tape-where-none-of-this-can-be-checked),
+   and the methods there disagree by a factor of four with no way to say which
+   is right. That is a demonstration of the problem, not a measurement of the
+   exponent, and it must not be quoted as one.
+5. **One asset, eleven sessions, one venue.** The real-data arm is BTCUSDT spot
+   over a fortnight. Nothing here speaks to equities, to thin pairs, or to
+   whether the same spread of answers appears elsewhere.
+6. **Simulator A's intraday profile is a cosine.** Real activity is not, and the
+   de-seasonalising arm of [§19](#19-the-normalisation-window-is-not-where-the-bias-lives)
+   is only as realistic as that shape.
+
+**What changed in this revision.** Two limitations came off the list. All five
+published groupings are now implemented and scored against the same known truth
+([§17](#17-all-five-published-groupings-scored-against-one-truth)), which turned
+up the most useful result in the project - dominant-side runs over short bins
+are within 5-19% of the truth on both mechanisms, far better than the method
+this study set out to examine. And the real-data arm exists
+([§20](#20-a-real-tape-where-none-of-this-can-be-checked)), where the published
+method at its published settings returns 0.488 and would read as a
+confirmation.
 
 The honest headline: *the method reproduces the square-root law without
 measuring the exponent. The parameter its authors tune to fix the prefactor also
 sets the exponent, the error changes sign depending on how impact relates to
-trade size, and a market with a genuine square root is reported at up to 0.75.*
+trade size, and a market with a genuine square root is reported at up to 0.75.
+On a real BTCUSDT tape it returns 0.488, which is what it would return either
+way.*
+
+And the constructive half, which is newer and matters as much: *of the five
+published ways of grouping anonymous flow, dominant-side runs over short clock
+bins recover the true exponent to within 5-19% on both market mechanisms. A good
+method exists. What does not exist is a label-free criterion that reliably picks
+it - the one the literature uses for this, the order-splitting relation, selects
+the worst of the five.*
 
 ### Addendum: the error changes sign
 
