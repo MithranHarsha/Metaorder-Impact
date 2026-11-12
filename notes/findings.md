@@ -570,6 +570,25 @@ Handing it the market's true size law barely helps: swapping µ = 1.5 for a wron
 paper reports that it works, and on their generator it presumably does; it does
 not transport.
 
+**How much of that rests on a reading of their prose.** 2509.05065 describes
+this proxy in a paragraph, not in pseudocode: split by side, draw a size from
+the metaorder size law, group the next `s` same-side trades, close early if the
+next one is further away than `C = 4φ`. The implementation here is that
+sentence turned into code, and the sentence leaves at least two things open -
+whether the threshold is counted in trades or in clock time, and whether a
+proxy it closes early is kept at the size it reached or thrown away. Both
+matter more than anything else about the method: the row with the threshold
+binding returns 0.62 and 1.68, the row without it returns −0.08 and 2.07, and
+those are the same algorithm differing only in that choice. (This code keeps an
+early-closed proxy.) So these two rows rank *one reading* of the method. The
+instability is robust to the reading - no setting of it is consistent across
+the two mechanisms, which is the claim §18 leans on - but the two particular
+numbers are not a measurement of the published algorithm in the way the other
+four rows are. Before any of this is quoted against that paper, read their §5
+directly rather than through this note. The other four methods do not have the
+problem: each is specified tightly enough in its own paper to implement without
+a judgement call.
+
 **Bin width is a free parameter that the method does not admit to having.**
 Dominant-side runs are excellent at 5-15 s and fall apart by 30 s, and at 60 s
 and beyond the objects they produce are not metaorders at all - a single run
@@ -715,6 +734,13 @@ Stated conservatively, because the temptation to overclaim here is large.
 6. **Simulator A's intraday profile is a cosine.** Real activity is not, and the
    de-seasonalising arm of [§19](#19-the-normalisation-window-is-not-where-the-bias-lives)
    is only as realistic as that shape.
+7. **One of the five methods is implemented from prose rather than pseudocode.**
+   The size-informed proxy's rows in
+   [§17](#17-all-five-published-groupings-scored-against-one-truth) rank a
+   reading of a paragraph in 2509.05065, and the reading moves the number by
+   more than the market does. Its *instability* across mechanisms survives
+   either reading; its two particular values are not a measurement of that
+   paper's algorithm, and should not be quoted as one.
 
 **What changed in this revision.** Two limitations came off the list. All five
 published groupings are now implemented and scored against the same known truth

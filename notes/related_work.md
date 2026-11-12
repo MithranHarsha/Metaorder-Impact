@@ -47,6 +47,17 @@ What it does, from §5 "The puzzling effectiveness of proxy metaorders":
 So the authors have shown: *a parameter-informed proxy recovers δ = 0.5 when the
 truth is 0.5, with a known drift toward linear at small sizes.*
 
+**The algorithm above is read off their prose, and that bounds what our §17 can
+say about this method.** It is described in a paragraph; there is no pseudocode
+and no reference implementation. Two things it leaves open - whether `C = 4φ` is
+counted in trades or in clock time, and what becomes of a proxy the threshold
+closes early - move the exponent our implementation reports by more than the
+choice of market mechanism does. Our rows for it are therefore a test of this
+reading of it. The finding that survives either reading is that no setting of it
+is consistent across the two mechanisms; the particular values are not. Before
+the result is used against that paper, read their §5 directly rather than
+through this note. See [findings.md §17](findings.md).
+
 ## 2. arXiv:2502.16246 §4.2 - the strongest competing claim
 
 Maitrier, Loeper, Kanazawa & Bouchaud, *The double square-root law*. Tokyo
@@ -238,8 +249,9 @@ limitations paragraph at the end.
   clock bins recover the true exponent to within 5-19% on both mechanisms,
   while the synthetic-trader-ID mapping this study set out to examine is 10-97%
   high and 2509.05065's size-informed proxy returns anything between −0.08 and
-  2.07 times the truth depending on the market. See
-  [findings.md §17](findings.md).
+  2.07 times the truth depending on the market - that last one being the method
+  whose spec is a paragraph of prose, so its instability is the robust part and
+  its two values are not. See [findings.md §17](findings.md).
 - **Goliath & Gebbie's tension, resolved.** Both of their criteria are
   label-free, so both can be applied against a known answer. The
   order-splitting criterion is the one that misleads: on both mechanisms it
@@ -255,7 +267,9 @@ limitations paragraph at the end.
   methods, no labels and therefore no truth - which is the point of including
   it. At the published settings the published method returns 0.488.
   [findings.md §20](findings.md).
-- **Still to do.** More than one asset and more than a fortnight on the real
-  side; an activity profile taken from data rather than from a cosine; and the
-  fractional latent book of 1704.02638 if a second mechanism with a *tunable*
-  exponent is ever wanted.
+- **Still to do.** Read 2509.05065 §5 against the size-proxy implementation
+  before its two rows are quoted anywhere, because that one is built from prose
+  and the ambiguities change the number; more than one asset and more than a
+  fortnight on the real side; an activity profile taken from data rather than
+  from a cosine; and the fractional latent book of 1704.02638 if a second
+  mechanism with a *tunable* exponent is ever wanted.

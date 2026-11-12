@@ -26,6 +26,14 @@ namespace impact {
 /// used. That is the whole reason it works in the paper that introduced it, and
 /// it is why a result from it says less than it appears to - which is testable
 /// here by feeding it a size law the market does not have.
+///
+/// It is also the one method here built from a paragraph of prose rather than
+/// pseudocode, and the prose leaves two things open: whether the inter-trade
+/// threshold is counted in trades or in clock time, and whether a proxy the
+/// threshold closes early is kept at the size it reached or thrown away. Both
+/// are exposed below because the answer moves the measured exponent more than
+/// anything else about this method. This implementation keeps an early-closed
+/// proxy, subject to the usual minimum child count.
 struct SizeProxyParams {
   double size_tail_mu = 1.5;        ///< psi(s) ~ s^(-1-mu), the truncated Pareto tail
   std::int64_t size_min = 2;

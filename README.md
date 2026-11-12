@@ -75,10 +75,11 @@ The numerical pipeline is C++20. Python is confined to drawing figures from the
 CSV and JSON the binaries write; no fitting or aggregation happens there.
 
 ```
-include/impact/     types, reconstruct, measure, estimate, nulls, sim/, data/
+include/impact/     types, reconstruct, grouping, measure, estimate, nulls,
+                    stylized, sim/, data/
 src/                implementations
 apps/               one binary per experiment, listed below
-tests/              GoogleTest, 67 cases
+tests/              GoogleTest, 96 cases
 configs/            YAML, committed next to results so numbers trace to parameters
 notes/              reading notes and results, see below
 scripts/            figure scripts; they draw, they never compute
@@ -95,7 +96,7 @@ from:
 | `run_latent` | does the bias survive a change of market mechanism? |
 | `run_identification` | what does the published prefactor-tuning step deliver, and how weakly is the exponent pinned down? |
 | `run_psi` | is the bias an artefact of sign-only impact? |
-| `run_estimators` | how much of it belongs to the fitting recipe? |
+| `run_estimators` | how much of it belongs to the fitting recipe, and to the normalisation window? |
 | `run_checks` | nulls, the other two stylized facts, invented identities against permuted real ones |
 | `run_methods` | all five published groupings, scored against one known truth |
 | `run_binance` | the same methods on a real Binance tape, where nothing can be scored |
@@ -176,6 +177,13 @@ or replacing the price path with a random walk each collapse the measured impact
 to within a standard error of zero, against t statistics in the hundreds on the
 real tape.
 
+**Normalising on fifteen-minute bins helps, and is not the explanation.** Both
+of the papers that work on real tapes de-seasonalise rather than normalising on
+whole sessions, so the simulator grew an intraday activity profile and the arm
+was run against a flat control. On a profiled tape it cuts the bias from 1.39 to
+1.24; on the flat tape it moves nothing, 3.5% across two decades of bin width.
+Worth getting right, and not where the bias comes from.
+
 **A good method exists - just not the one everybody uses.** All five published
 ways of grouping anonymous flow now read the same tape with the answer known.
 Dominant-side runs over short clock bins, from the newest and least cited of
@@ -196,6 +204,16 @@ a footnote.** Where impact scales with trade size and sizes are dispersed, the
 reconstruction is nearly unbiased. And the exponent is weakly identified rather
 than unidentifiable: two markets whose reported exponents agree to within one
 error bar differ in truth by at most a factor of 1.20.
+
+**One of the five is built from prose, and it is the unstable one.** 2509.05065
+describes its size-informed proxy in a paragraph rather than pseudocode. Two
+things that paragraph leaves open - whether its inter-trade threshold is counted
+in trades or in clock time, and what becomes of a proxy it closes early - move
+that method's reported exponent by more than changing the market does. What
+survives either reading is that no setting of it is consistent across the two
+mechanisms; the particular numbers rank one reading, and are labelled that way
+wherever they appear. Its own §5 is worth reading directly before they are
+quoted against it.
 
 Full numbers, every caveat, and what is not established:
 [notes/findings.md](notes/findings.md). Reproduce with the binaries in the table
