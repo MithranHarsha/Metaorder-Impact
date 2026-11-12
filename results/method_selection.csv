@@ -1,0 +1,5 @@
+simulator,criterion,method,settings,delta,delta_lo,delta_hi,Y,oracle_delta,ratio_to_oracle,lmf_residual
+propagator,impact_facts,size_proxy,"mu=1.00(wrong),gap=4",0.2624683774,0.2140931119,0.3049147118,0.2877557321,0.3996949507,0.6566717367,-0.5405675708
+propagator,order_splitting,size_proxy,"mu=1.50(true),gap=0",-0.03332612309,-0.0976108174,0.01761117983,0.007937099667,0.3996949507,-0.08337889441,-0.04135808766
+latent_book,impact_facts,dominant_runs,bin=15s,0.524007955,0.3762253004,0.7119718275,0.8326321688,0.499719632,1.0486039,-0.9604228647
+latent_book,order_splitting,size_proxy,"mu=1.00(wrong),gap=0",0.9766607865,0.8072468902,1.20734628,3.348509535,0.499719632,1.954417485,-0.02003789221

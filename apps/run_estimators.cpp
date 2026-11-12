@@ -19,6 +19,7 @@
 #include <impact/sim/propagator.hpp>
 
 #include <cmath>
+#include <string>
 
 #include <cstdlib>
 #include <exception>
@@ -46,6 +47,14 @@ int main(int argc, char** argv) {
     study::Table eiv({"volumes", "vol_log_sd", "beta", "arm", "delta_raw", "delta_corrected",
                       "tau2", "var_log_x", "reliability", "usable", "oracle_count_delta",
                       "n_obs"});
+    // Eq. 1 divides by a whole session's volume and range, but both follow a
+    // strong intraday profile, so Q/V_D depends on when a metaorder ran as well
+    // as on how large it was. 2502.16246 and 2606.24019 both normalise on
+    // roughly fifteen-minute bins instead. Whether that choice moves the
+    // exponent, and whether it moves the two arms differently, is the question.
+    study::Table normalisation({"intraday_amplitude", "beta", "bins_per_session",
+                                "minutes_per_bin", "arm", "delta", "delta_lo", "delta_hi", "Y",
+                                "ratio_to_oracle", "n_obs", "window_lo", "window_hi"});
 
     for (const double vol_sd : {0.0, 1.0}) {
       const char* regime = vol_sd == 0.0 ? "equal" : "lognormal";
@@ -144,11 +153,67 @@ int main(int argc, char** argv) {
       }
     }
 
+    // ---- normalisation: whole session against intraday bins ----
+    //
+    // Run on a flat tape and on a tape with a realistic intraday activity
+    // profile. The flat one is the control: if binning moved the answer there,
+    // it would be the binning doing it rather than the seasonality.
+    std::cout << "\n=== normalisation window, beta = 0.5, lognormal volumes ===\n"
+              << "seasonality   bin        truth    reconstructed   ratio\n";
+    for (const double amplitude : {0.0, 0.6}) {
+      auto params = base;
+      params.beta = 0.5;
+      params.vol_log_sd = 1.0;
+      params.intraday_amplitude = amplitude;
+
+      const impact::Tape tape = impact::sim::simulate(params);
+      const auto days = impact::day_stats(tape);
+      const auto oracle_mo = impact::oracle_metaorders(tape);
+      const auto ids = impact::assign_trader_ids(tape, mapping);
+      const auto recon_mo = impact::reconstruct(tape, ids, mapping);
+
+      for (const int bins : {1, 4, 16, 96}) {
+        const auto stats = impact::intraday_stats(tape, bins);
+        const auto oracle_binned = impact::measure_intraday(oracle_mo, stats, {});
+        const auto recon_binned = impact::measure_intraday(recon_mo, stats, {});
+        study::Window w;
+        try {
+          w = study::matched_window(oracle_binned, recon_binned);
+        } catch (const std::exception&) {
+          continue;
+        }
+        impact::FitConfig bcfg;
+        bcfg.n_bins = 12;
+        bcfg.n_boot = n_boot;
+        bcfg.seed = 3;
+        bcfg.x_min = w.lo;
+        bcfg.x_max = w.hi;
+
+        const impact::Fit o = impact::bootstrap_by_day(oracle_binned, bcfg);
+        const impact::Fit r = impact::bootstrap_by_day(recon_binned, bcfg);
+        const double minutes = base.seconds_per_day / 60.0 / static_cast<double>(bins);
+        for (const auto& [name, fit] : {std::pair{"oracle", o}, std::pair{"reconstructed", r}}) {
+          normalisation.row() << amplitude << 0.5 << static_cast<std::int64_t>(bins) << minutes
+                              << name << fit.delta << fit.delta_lo << fit.delta_hi << fit.Y
+                              << (o.delta != 0.0 ? fit.delta / o.delta : 0.0) << fit.n_obs
+                              << w.lo << w.hi;
+        }
+        std::cout << std::fixed << std::setprecision(1) << std::left << std::setw(14)
+                  << (amplitude > 0.0 ? "profiled" : "flat") << std::right << std::setw(5)
+                  << static_cast<int>(minutes) << " min  " << std::setprecision(4)
+                  << std::setw(8) << o.delta << "   " << std::setw(10) << r.delta << "   "
+                  << std::setprecision(3) << std::setw(6)
+                  << (o.delta != 0.0 ? r.delta / o.delta : 0.0) << '\n';
+      }
+    }
+    std::cout << std::defaultfloat;
+
     fits.write(out_dir / "estimators.csv");
     eiv.write(out_dir / "eiv.csv");
+    normalisation.write(out_dir / "normalisation.csv");
     std::cout << "wrote " << (out_dir / "estimators.csv").string() << " (" << fits.size()
               << " rows) and " << (out_dir / "eiv.csv").string() << " (" << eiv.size()
-              << " rows)\n";
+              << " rows), plus normalisation.csv (" << normalisation.size() << " rows)\n";
     return EXIT_SUCCESS;
   } catch (const std::exception& e) {
     std::cerr << "run_estimators failed: " << e.what() << '\n';

@@ -183,11 +183,11 @@ class Table {
   void write(const std::filesystem::path& path) const {
     std::ofstream out(path);
     for (std::size_t i = 0; i < header_.size(); ++i) {
-      out << header_[i] << (i + 1 < header_.size() ? ',' : '\n');
+      out << quote(header_[i]) << (i + 1 < header_.size() ? ',' : '\n');
     }
     for (const auto& r : rows_) {
       for (std::size_t i = 0; i < r.size(); ++i) {
-        out << r[i] << (i + 1 < r.size() ? ',' : '\n');
+        out << quote(r[i]) << (i + 1 < r.size() ? ',' : '\n');
       }
     }
   }
@@ -195,6 +195,24 @@ class Table {
   [[nodiscard]] std::size_t size() const { return rows_.size(); }
 
  private:
+  /// A settings label like "N=4,homogeneous" carries a comma, which without
+  /// quoting shifts every later column of that row by one and silently
+  /// corrupts the file. Found the hard way.
+  [[nodiscard]] static std::string quote(const std::string& cell) {
+    if (cell.find_first_of(",\"\n") == std::string::npos) {
+      return cell;
+    }
+    std::string out = "\"";
+    for (const char c : cell) {
+      if (c == '"') {
+        out += '"';
+      }
+      out += c;
+    }
+    out += '"';
+    return out;
+  }
+
   std::vector<std::string> header_;
   std::vector<std::vector<std::string>> rows_;
 };
