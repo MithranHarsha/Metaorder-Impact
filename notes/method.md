@@ -286,7 +286,14 @@ Some choices get attributed to the paper that are not in it:
 
 - **No fitting procedure is given.** No binning scheme, no weighting, no error
   bars anywhere in the paper. The binned log-log WLS, the nonlinear cross-check
-  and the day-block bootstrap are entirely our method.
+  and the day-block bootstrap are entirely our method. Two choices inside that
+  are deliberate and worth defending. Bootstrap resampling is over whole
+  trading days rather than over individual metaorders, because metaorders
+  within a day share one price path and resampling them independently would
+  treat correlated observations as independent and understate every interval in
+  these notes. And `σ_D` and `V_D` always come from the metaorder's own
+  session - never a global average and never a later one - so no number here
+  depends on information that was not available when the metaorder ran.
 - **No duration filter is stated.** The `30 s` figure is read off Fig. 3's
   plateau, not imposed by the authors.
 - **`β ≈ 0.19`** is really `β ≈ 0.2` (the paper's fit), against 0.22

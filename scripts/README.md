@@ -31,7 +31,9 @@ without the build going red.
 
 | File | Written by | Holds |
 |---|---|---|
-| `validation.csv` / `.json` | `run_validation` | oracle against reconstruction over a range of true exponents, both volume regimes |
+| `validation.csv` / `.json` | `run_validation` | oracle against reconstruction over a range of true exponents, both volume regimes; `matched_window = 1` fixes both arms to one window, `0` fits each over its own |
+| `oracle_measurement.csv` | `run_validation` | the oracle alone, fitted over the whole range and over the top decade of `Q/V_D` |
+| `oracle_sweep.csv` / `.json` | an earlier revision | the oracle with `x = Q/V_D` against `x = n/trades_D`; no current binary writes it, and the comparison it supports is the one in findings §1 and §2a |
 | `curve_<arm>_<regime>.csv` | `run_validation` | `x_mean,y_mean,count` - the binned impact law itself |
 | `latent.csv` | `run_latent` | the same comparison under both market mechanisms, on one order flow |
 | `identification_grid.csv` | `run_identification` | every (true exponent, N, frequency law) cell, with what the reconstruction reports |

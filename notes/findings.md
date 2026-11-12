@@ -24,7 +24,7 @@ better than a factor of two, stably across seeds:
 | 0.6 | 0.40 | 0.191 ± 0.002 | 0.336 ± 0.004 |
 | 0.7 | 0.30 | 0.149 ± 0.002 | 0.266 ± 0.002 |
 
-20 sessions per run, three seeds, 200 day-block bootstrap resamples; spread is
+20 sessions per run, three seeds, 100 day-block bootstrap resamples; spread is
 across seeds. The numbers are in `results/oracle_sweep.csv`, from the sweep over
 x = Q/V_D against x = n/trades_D; the current `run_validation` reaches the same
 conclusion through the equal-volume regime instead (§2a), and the mechanism is
@@ -45,15 +45,22 @@ how big they were. But the square-root law is written against `Q/V_D`, a
 along the x axis without moving its impact at all. That is textbook errors in
 variables, and it attenuates the fitted slope toward zero:
 
-| | δ with equal volumes | δ with lognormal volumes (σ=1) |
-|---|---|---|
-| x = Q/V_D | 0.430 | 0.243 |
-| x = n/trades_D | 0.430 | 0.430 |
+One tape, one fit range, two choices of size variable
+(`results/oracle_sweep.csv`, β = 0.5, lognormal volumes):
+
+| x variable | oracle δ |
+|---|---|
+| x = Q/V_D | 0.241 |
+| x = n/trades_D | 0.422 |
 
 The count-based fit is untouched - same impacts, same counts - while the
-volume-based fit loses almost half its slope. Equal volumes make `Q ∝ n`
-exactly, and the two columns collapse onto each other, which is the clean
-confirmation. Locked in by `OracleRecovery.VolumeDispersionAttenuates*`.
+volume-based fit loses almost half its slope. With equal volumes the question
+does not arise: `Q ∝ n` exactly, so the two cells are the same fit, and it
+returns 0.423 on the same kind of tape (`results/validation.csv`). That
+collapse is the clean confirmation, and it is locked in by
+`OracleRecovery.VolumeDispersionAttenuates*`. The two columns are deliberately
+not put side by side here: they come from different runs, and comparing fits
+taken over different supports is the error this project exists to point at.
 
 **(b) Small-n curvature. Worth about 0.03-0.07.** The closed form
 `G0 Σ_{m<n} (l0 + m/φ)^(−β)` approaches `n^(1−β)` only for `n ≫ 1`; at small n
@@ -67,12 +74,16 @@ faithful proxy for it:
 
 | β | 1 − β | δ over the full range | δ for Q/V_D > 3e-4 |
 |---|---|---|---|
-| 0.3 | 0.70 | 0.365 | 0.694 [0.663, 0.720] |
-| 0.5 | 0.50 | 0.243 | 0.469 [0.434, 0.499] |
-| 0.7 | 0.30 | 0.152 | 0.257 [0.221, 0.314] |
+| 0.3 | 0.70 | 0.367 [0.361, 0.374] | 0.705 [0.677, 0.732] |
+| 0.5 | 0.50 | 0.242 [0.237, 0.247] | 0.470 [0.425, 0.499] |
+| 0.7 | 0.30 | 0.149 [0.145, 0.153] | 0.260 [0.177, 0.304] |
 
 So the kernel exponent is recoverable, and the apparent failure in §1's first
-column is a property of the measurement, not of the market.
+column is a property of the measurement, not of the market. The restricted
+column keeps only about 8,200 of 345,000 observations, which is why its
+intervals are wide and why it is a diagnostic rather than the headline
+measurement. Reproduce with `build/release/run_validation`, which writes
+`results/oracle_measurement.csv`.
 
 ### What this changes
 
@@ -149,22 +160,24 @@ arms fitted over the identical window of `Q/V_D`:
 
 | β | oracle δ (truth) | reconstructed δ | ratio |
 |---|---|---|---|
-| 0.2 | 0.759 [0.739, 0.785] | 1.332 [1.308, 1.359] | 1.76 |
+| 0.2 | 0.759 [0.739, 0.785] | 1.332 [1.308, 1.359] | 1.75 |
 | 0.3 | 0.635 [0.620, 0.653] | 1.116 [1.100, 1.132] | 1.76 |
 | 0.4 | 0.523 [0.511, 0.537] | 0.916 [0.903, 0.931] | 1.75 |
 | 0.5 | 0.423 [0.412, 0.435] | 0.730 [0.720, 0.741] | 1.73 |
-| 0.6 | 0.338 [0.326, 0.347] | 0.567 [0.557, 0.579] | 1.68 |
-| 0.7 | 0.267 [0.257, 0.276] | 0.429 [0.418, 0.439] | 1.61 |
+| 0.6 | 0.337 [0.326, 0.347] | 0.567 [0.557, 0.578] | 1.68 |
+| 0.7 | 0.267 [0.257, 0.276] | 0.429 [0.418, 0.439] | 1.60 |
 | 0.8 | 0.209 [0.199, 0.218] | 0.314 [0.302, 0.323] | 1.50 |
 
-40 sessions, N = 20, homogeneous F, 150 day-block resamples. No interval comes
-close to covering the truth.
+40 sessions, N = 20, homogeneous F, 150 day-block resamples, seed 7; the second
+seed reproduces every row inside these intervals. No interval comes close to
+covering the truth. This is the default run of `build/release/run_validation`,
+and the table is `results/validation.csv` with `matched_window = 1`.
 
 So it is not the first of the two outcomes I expected (the method is validated) and not the
 second (it collapses to 1/2). It is a third: **the estimate tracks the truth
 monotonically and multiplies it by roughly 1.75.** Read the table backwards and
 a market that this method reports as a square root has a true exponent near
-0.31; a market with a genuine square root would be reported at about 0.85.
+0.30; a market with a genuine square root would be reported at about 0.87.
 
 ### It is not a fit-range artefact
 
@@ -173,14 +186,16 @@ Reconstructed metaorders average 2.1 child orders and span about one decade of
 therefore not a fair comparison, and the local slope does vary with size. The
 table above already fixes both arms to the window `3e-5 < Q/V_D < 2.5e-4`, where
 both populations live. Matching the windows made the ratio *more* uniform, not
-less - 1.75 across the top five rows instead of drifting - so the differing
-support was not the explanation.
+less - about 1.75 across the top four rows instead of drifting - so the differing
+support was not the explanation. It does still fall to 1.50 by β = 0.8, where
+the truth is shallowest and the oracle's own slope is smallest.
 
 ### N is a knob on the exponent
 
 The paper's central robustness claim is that results depend only weakly on N and
 F. For the shape of the curve on real data, that may hold. For the exponent
-against a known truth, it does not. Same tape, truth 0.4231 [0.4113, 0.4335]:
+against a known truth, it does not. Same tape, same window, truth
+0.4231 [0.4117, 0.4345]:
 
 | N | homogeneous F | power law F (α=2) |
 |---|---|---|
@@ -189,13 +204,14 @@ against a known truth, it does not. Same tape, truth 0.4231 [0.4113, 0.4335]:
 | 20 | 0.730 (×1.73) | 0.652 (×1.54) |
 | 40 | 0.779 (×1.84) | 0.673 (×1.59) |
 | 100 | 0.817 (×1.93) | 0.693 (×1.64) |
-| 400 | 0.798 (×1.89) | 0.774 (×1.83) |
 
-The returned exponent rises monotonically with N and spans 0.56 to 0.82 across
+The returned exponent rises monotonically with N and spans 0.58 to 0.82 across
 the range the paper itself uses, a swing of about 45%. Power-law frequencies
-return consistently less than homogeneous ones at the same N. Raising the
-minimum child-order count pushes it further up still (0.73 at n ≥ 2, 0.767 at
-n ≥ 5, 0.875 at n ≥ 10).
+return consistently less than homogeneous ones at the same N. This sweep stops
+at N = 100; `results/identification_grid.csv` carries the same comparison from
+N = 2 to N = 400 against its own truth of 0.4397, where it runs from 0.595 to a
+peak of 0.900 at N = 300, so the trend is not an artefact of the five values
+tabulated here.
 
 This matters more than the size of the bias, because of what the paper does with
 N: it tunes N to bring the prefactor Y to about 0.5 ("by fine-tuning the number
@@ -209,18 +225,34 @@ so it is possible to say which answer is wrong.
 ## 7. The method can look right by accident
 
 With realistic lognormal volumes rather than equal ones, the same comparison at
-β = 0.5, each arm fitted over its own range as a practitioner would:
+β = 0.5, with the reconstruction fitted over its own 10th-to-90th percentile of
+`Q/V_D` as a practitioner holding only its metaorders would fit it:
 
 | N | homogeneous F | ratio to truth | power law F | ratio |
 |---|---|---|---|---|
-| 4 | 0.1950 | 0.82 | 0.1956 | 0.82 |
-| 10 | 0.2092 | 0.87 | 0.2029 | 0.85 |
-| 20 | 0.2211 | 0.92 | 0.2119 | 0.89 |
-| 40 | 0.2337 | 0.98 | 0.2170 | 0.91 |
-| 100 | 0.2460 | 1.03 | 0.2242 | 0.94 |
+| 4 | 0.2055 | 0.85 | 0.2058 | 0.85 |
+| 10 | 0.2197 | 0.91 | 0.2129 | 0.88 |
+| 20 | 0.2362 | 0.98 | 0.2222 | 0.92 |
+| 40 | 0.2490 | 1.03 | 0.2288 | 0.95 |
+| 100 | 0.2655 | 1.10 | 0.2412 | 1.00 |
 
-Truth 0.2394 [0.2348, 0.2429]. The ratio sweeps through 1.0 between N = 40 and
-N = 100, and at N = 40 homogeneous the answer is right to 2%.
+Truth 0.2420 [0.2367, 0.2469]: the oracle over its own full support, four
+decades of it, which is the best estimate of this market's exponent that the
+labels can give. **The ratio sweeps through 1.0 between N = 20 and N = 40**, and
+at N = 20 homogeneous the answer is right to 2%, at N = 40 to 3%, and at
+N = 100 with power-law frequencies to 0.3%.
+
+The crossing point depends on what "the truth" is taken to be, and that is worth
+stating rather than hiding. Fit the *oracle* over its own 10-90 window too and
+it returns 0.1956 [0.1866, 0.2049], because its own window reaches down into the
+small-`Q` region where §2's attenuation flattens the curve; against that
+denominator the same five reconstructions run 1.05 to 1.36 and never dip below
+the truth. So the accident is real under the natural reading - compare a
+practitioner's one-decade fit against the best label-based estimate of the
+market - and it disappears under a strict like-for-like reading where both arms
+are handicapped the same way. Either way the number the method returns is set by
+`N` and not by the market. Both rows are in `results/validation.csv`
+(`matched_window = 0`) and `results/oracle_measurement.csv`.
 
 That agreement is a coincidence of two biases of opposite sign cancelling:
 
@@ -253,7 +285,7 @@ plus a puzzle.
 | **errors in variables** | deflates δ | volume dispersion, narrow support | the oracle arm under lognormal volumes ([§2a](#2-but-the-oracle-exponent-is-not-1--β-and-the-gap-is-mostly-measurement)) |
 
 Equal volumes switch the second term off exactly, because `Q ∝ n` makes the size
-variable noiseless. That is why §6's ratio is clean and uniform at 1.75: it is
+variable noiseless. That is why §6's ratio is clean and nearly flat near 1.75: it is
 the grouping term on its own. Lognormal volumes switch it back on, it bites the
 reconstruction harder than the oracle because reconstructed metaorders span one
 decade of `Q` where real ones span four, and the sum of the two is what the
@@ -262,7 +294,7 @@ addendum shows changing sign across the range.
 So the headline is not "biased by a factor of 1.75" - that number belongs to a
 regime with no volume dispersion, which no market has. The headline is: **two
 errors of opposite sign, with different and independently controllable causes,
-whose sum passes through zero at a point that depends on a free parameter.** A
+whose sum passes through zero inside the range of `N` the paper itself uses.** A
 method whose error changes sign cannot be fixed by a calibration constant and
 cannot be sanity-checked by whether its answer looks plausible.
 
@@ -363,11 +395,14 @@ fit on a null can fail outright, and "the fit threw" is a weaker statement than
 | prices replaced by a random walk | reconstructed | −0.0001 | −2.8 |
 
 The fitted exponents on the nulls are −2.37, −1.79 and a failure to converge,
-which is the correct behaviour: there is no power law there to find. Note the
-reconstruction's t statistic on the real tape is *larger* than the oracle's -
-grouping anonymous flow into same-signed runs manufactures a strong apparent
-signal, which is precisely why the nulls are needed to show that the signal on
-the real tape is not of the same kind.
+which is the correct behaviour: there is no power law there to find. Two
+qualifications. The random-walk reconstruction is the one null that does not sit
+flat on zero - it reaches −2.8 standard errors, so what the nulls show is impact
+collapsing by two orders of magnitude in t, not vanishing identically. And the
+reconstruction's t statistic on the unpermuted tape is *larger* than the
+oracle's: grouping anonymous flow into same-signed runs manufactures a strong
+apparent signal, which is precisely why the nulls are needed to show that the
+signal on the unpermuted tape is not of the same kind.
 
 ## 12. The other two stylized facts
 
@@ -681,13 +716,18 @@ using it alone would publish:
 
 **At the paper's own settings the method lands on the square root: 0.488, with
 an interval that covers 1/2 comfortably.** On real data that reads as a
-confirmation. The simulated runs say what it is worth: the same procedure
-applied to a market whose true exponent is 0.40 also reports between 0.50 and
-0.64, and applied to one whose true exponent is 0.50 reports 0.73. Agreement
-with the square root is what this method does; it is not evidence about the
-market.
+confirmation. The simulated runs say what it is worth: over the shared window
+the same mapping reports 0.54 to 0.74 on a market whose true exponent is 0.40,
+and 0.56 to 0.73 on one whose true exponent is 0.50, across the N and F run
+here ([§17](#17-all-five-published-groupings-scored-against-one-truth)). The
+real tape's own-window 0.488 is 0.597 over the shared window, inside both of
+those ranges. So the reading is not that the real number came out low; it is
+that this method returns something near 1/2 whichever market it is pointed at.
+Agreement with the square root is what it does, and it is not evidence about
+the market.
 
-The spread across methods is a factor of four, from 0.42 to 1.51, and each is
+The spread across methods is a factor of 3.6 over the rows above, 0.42 to 1.51,
+and 4.1 over every setting in `results/real_table.csv`, 0.37 to 1.51. Each is
 internally consistent over its own sizes. Nobody looking only at this table can
 say which is right. That is the whole case for the simulated half of the study,
 stated in one table of real numbers.

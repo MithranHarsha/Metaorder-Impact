@@ -10,7 +10,17 @@
 //                      exponents. This is the main figure.
 //   2. sensitivity   - how the reconstructed exponent moves with the mapping's
 //                      free parameters N and F, against a fixed truth.
-//   3. curves        - the binned impact law itself, for the log-log figure.
+//   4. fit range     - the oracle alone, fitted over the whole range and then
+//                      over the top decade of Q/V_D, which is the measurement
+//                      diagnostic behind the claim that the kernel exponent is
+//                      recoverable and the shortfall is a property of the
+//                      measurement rather than of the market.
+//   3. own ranges    - the same N sweep with each arm fitted over its OWN
+//                      support, under realistic volumes. This is the regime
+//                      where the grouping bias and the errors-in-variables
+//                      attenuation cancel, so the method can look correct by
+//                      accident; stage 1 and 2 hold the window fixed instead.
+// Stage 1 also writes the binned impact law itself, for the log-log figure.
 //
 // Each stage is run under two volume regimes. Equal volumes make Q exactly
 // proportional to child count, so the size variable is unambiguous; lognormal
@@ -27,7 +37,9 @@
 #include <impact/sim/propagator.hpp>
 #include <impact/version.hpp>
 
+#include <algorithm>
 #include <cstdlib>
+#include <tuple>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -43,6 +55,10 @@ namespace {
 // range; fitting each over its own range is not a like-for-like comparison.
 constexpr double kWindowLo = 3.0e-5;
 constexpr double kWindowHi = 2.5e-4;
+
+// Lower cutoff for the top-decade fits of stage 4, where n is large enough that
+// Q is a faithful proxy for it and the power law is allowed to dominate.
+constexpr double kRestrictedLo = 3.0e-4;
 
 struct Row {
   std::string volumes;  ///< "equal" | "lognormal"
@@ -66,6 +82,39 @@ struct Arm {
 Arm fit_arm(const std::vector<impact::Metaorder>& metaorders,
             const std::vector<impact::DayStats>& days, const impact::FitConfig& cfg) {
   const auto obs = impact::measure(metaorders, days, impact::MeasureFilters{});
+  Arm arm;
+  arm.fit = impact::bootstrap_by_day(obs, cfg);
+  arm.n_metaorders = static_cast<std::int64_t>(metaorders.size());
+  std::int64_t children = 0;
+  for (const auto& mo : metaorders) {
+    children += mo.n_children;
+  }
+  arm.mean_children = metaorders.empty()
+                          ? 0.0
+                          : static_cast<double>(children) /
+                                static_cast<double>(metaorders.size());
+  return arm;
+}
+
+/// Quantile of the size variable, for the own-range fits of stage 3.
+double quantile_x(std::vector<impact::Observation> obs, const double q) {
+  if (obs.empty()) {
+    return 0.0;
+  }
+  const auto k = static_cast<std::size_t>(q * static_cast<double>(obs.size() - 1));
+  std::nth_element(
+      obs.begin(), obs.begin() + static_cast<std::ptrdiff_t>(k), obs.end(),
+      [](const impact::Observation& a, const impact::Observation& b) { return a.x < b.x; });
+  return obs[k].x;
+}
+
+/// Fit one arm over its own 10th-to-90th percentile of Q/V_D, which is what a
+/// practitioner holding only that arm's metaorders would do.
+Arm fit_arm_own_range(const std::vector<impact::Metaorder>& metaorders,
+                      const std::vector<impact::DayStats>& days, impact::FitConfig cfg) {
+  const auto obs = impact::measure(metaorders, days, impact::MeasureFilters{});
+  cfg.x_min = quantile_x(obs, 0.10);
+  cfg.x_max = quantile_x(obs, 0.90);
   Arm arm;
   arm.fit = impact::bootstrap_by_day(obs, cfg);
   arm.n_metaorders = static_cast<std::int64_t>(metaorders.size());
@@ -251,6 +300,80 @@ int main(int argc, char** argv) {
                     << std::setprecision(3) << recon.fit.delta / oracle.fit.delta << '\n';
         }
       }
+    }
+
+    // ---- Stage 3: each arm over its own range, where the two biases cancel ----
+    std::cout << "\n=== own-range fits, lognormal volumes, beta = 0.5 ===\n";
+    {
+      auto params = base;
+      params.beta = 0.5;
+      params.vol_log_sd = 1.0;
+      params.seed = seeds.front();
+      const impact::Tape tape = impact::sim::simulate(params);
+      const auto days = impact::day_stats(tape);
+      const Arm oracle = fit_arm_own_range(impact::oracle_metaorders(tape), days, matched);
+      rows.push_back({"lognormal", "oracle", 0.5, seeds.front(), 0, "n/a", false, oracle.fit,
+                      oracle.n_metaorders, oracle.mean_children});
+      std::cout << "truth on this tape, own range: " << std::setprecision(4)
+                << oracle.fit.delta << " [" << oracle.fit.delta_lo << ", "
+                << oracle.fit.delta_hi << "]\n";
+      std::cout << "          N  F            |  reconstructed delta     |  ratio\n";
+
+      for (const std::int32_t n : {4, 10, 20, 40, 100}) {
+        for (const auto f : {impact::FreqDist::Homogeneous, impact::FreqDist::PowerLaw}) {
+          auto mapping = baseline_mapping;
+          mapping.n_traders = n;
+          mapping.freq = f;
+          const auto ids = impact::assign_trader_ids(tape, mapping);
+          const Arm recon =
+              fit_arm_own_range(impact::reconstruct(tape, ids, mapping), days, matched);
+          rows.push_back({"lognormal", "reconstructed", 0.5, seeds.front(), n, freq_name(f),
+                          false, recon.fit, recon.n_metaorders, recon.mean_children});
+          std::cout << std::setw(11) << n << "  " << std::setw(12) << std::left << freq_name(f)
+                    << std::right << " | " << std::setprecision(4) << recon.fit.delta << " ["
+                    << recon.fit.delta_lo << "," << recon.fit.delta_hi << "] | "
+                    << std::setprecision(3) << recon.fit.delta / oracle.fit.delta << '\n';
+        }
+      }
+    }
+
+    // ---- Stage 4: the oracle against the fit range ----
+    std::cout << "\n=== oracle against the fit range, lognormal volumes ===\n";
+    std::cout << " beta | full range              | Q/V_D > 3e-4\n";
+    {
+      std::ofstream diag(out_dir / "oracle_measurement.csv");
+      diag << "beta,one_minus_beta,volumes,range,x_min,x_max,delta,delta_lo,delta_hi,n_obs\n";
+      diag << std::setprecision(10);
+      for (const double beta : {0.3, 0.5, 0.7}) {
+        auto params = base;
+        params.beta = beta;
+        params.vol_log_sd = 1.0;
+        params.seed = seeds.front();
+        const impact::Tape tape = impact::sim::simulate(params);
+        const auto days = impact::day_stats(tape);
+        const auto mos = impact::oracle_metaorders(tape);
+
+        impact::FitConfig full = matched;
+        full.x_min = 0.0;
+        full.x_max = 0.0;
+        impact::FitConfig top = matched;
+        top.x_min = kRestrictedLo;
+        top.x_max = 0.0;
+
+        const Arm a = fit_arm(mos, days, full);
+        const Arm b = fit_arm(mos, days, top);
+        for (const auto& [name, cfg, arm] :
+             {std::tuple{"full", full, a}, std::tuple{"restricted", top, b}}) {
+          diag << beta << ',' << (1.0 - beta) << ",lognormal," << name << ',' << cfg.x_min
+               << ',' << cfg.x_max << ',' << arm.fit.delta << ',' << arm.fit.delta_lo << ','
+               << arm.fit.delta_hi << ',' << arm.fit.n_obs << '\n';
+        }
+        std::cout << std::fixed << std::setprecision(2) << " " << beta << " | "
+                  << std::setprecision(4) << a.fit.delta << " [" << a.fit.delta_lo << ","
+                  << a.fit.delta_hi << "] | " << b.fit.delta << " [" << b.fit.delta_lo << ","
+                  << b.fit.delta_hi << "]\n";
+      }
+      std::cout << "wrote " << (out_dir / "oracle_measurement.csv").string() << '\n';
     }
 
     write_csv(out_dir / "validation.csv", rows);

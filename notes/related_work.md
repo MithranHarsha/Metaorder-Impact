@@ -247,8 +247,9 @@ limitations paragraph at the end.
 - **All five methods, scored against one truth.** Done, and it produced the
   most useful result in the project: 2606.24019's dominant-side runs over short
   clock bins recover the true exponent to within 5-19% on both mechanisms,
-  while the synthetic-trader-ID mapping this study set out to examine is 10-97%
-  high and 2509.05065's size-informed proxy returns anything between −0.08 and
+  while the synthetic-trader-ID mapping this study set out to examine is 12-85%
+  high, its identity-shuffle variant 9-97% high, and 2509.05065's size-informed
+  proxy returns anything between −0.08 and
   2.07 times the truth depending on the market - that last one being the method
   whose spec is a paragraph of prose, so its instability is the robust part and
   its two values are not. See [findings.md §17](findings.md).
