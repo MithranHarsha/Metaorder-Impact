@@ -1,5 +1,10 @@
 # metaorder-impact
 
+**A simulation audit of a published method for measuring market impact without
+private data.** Not a trading system. It builds markets whose true answer is set
+by construction, runs the published method on them blind, and reports what comes
+back against what went in.
+
 When a fund buys 500 BTC it doesn't send one order. It slices the position into
 hundreds of child trades and feeds them in over minutes or hours, and the price
 moves against it while it does. How much it moves is the central number in trade
@@ -94,6 +99,35 @@ ctest --preset dev
 
 `release` is the optimised preset for simulation runs.
 
+## Seeing it
+
+Nothing needs building to look at the results. The figures are committed as PNG
+and PDF, every number behind them is committed as CSV, and the full write-up is
+in the notes.
+
+```sh
+open figures/fig1_recovery.png     # the main result
+open figures/                      # all fourteen
+less notes/findings.md             # all 21 results, with the caveats
+```
+
+| figure | what it shows | drawn from |
+|---|---|---|
+| `fig1_recovery` | the main one: reported exponent against true exponent, with the diagonal | `psi.csv` |
+| `fig2_impact_curves` | the impact law on log-log axes, oracle against reconstructed | `curve_*.csv` |
+| `fig3_n_dependence` | the reported exponent against N, with the truth | `identification_grid.csv` |
+| `fig4_psi` | where the bias goes away | `psi.csv` |
+| `fig5_nulls` | the three nulls | `nulls.csv` |
+| `fig6_profiles` | impact during execution and after it | `profile_*.csv` |
+| `fig7_mechanism` | one order flow, priced two ways | `latent.csv` |
+| `fig8_tuning` | what the prefactor-tuning step delivers, and why it usually cannot be satisfied | `prefactor_tuning.csv` |
+| `fig9_estimators` | how much of the gap belongs to the binning | `estimators.csv` |
+| `fig10_identifiability` | how loosely anonymous data pins the exponent down | `identification_strictness.csv` |
+| `fig11_identity_shuffle` | invented identities against permuted real ones | `identity_shuffle.csv` |
+| `fig12_methods` | all five groupings, ratio to the truth, on both mechanisms | `methods.csv` |
+| `fig13_real_data` | the same methods on BTCUSDT, where none of them is the truth | `real_table.csv` |
+| `fig14_normalisation` | does normalising on intraday bins help? | `normalisation.csv` |
+
 ## Results
 
 Nothing is stubbed. Both arms read the same simulated tape - one with the true
@@ -106,6 +140,8 @@ The estimate is not pinned to 1/2 - it is 1.5 to 1.75 times too large, the
 factor growing with the truth, and no confidence interval comes near. Read
 backwards, a market this method reports as a square root has a true exponent
 near 0.30.
+
+![Reported exponent against true exponent, every point above the diagonal](figures/fig1_recovery.png)
 
 **It is not an artefact of one simulator.** A latent order book, where the square
 root emerges from eating locally linear liquidity and δ = 1/2 is structural
@@ -135,6 +171,8 @@ synthetic-trader-ID mapping runs 12% to 85% high, and its identity-shuffle
 variant up to 97%. What is missing is a way to tell which is which without
 labels: of the two criteria in use, the order-splitting one selects the worst of
 the five.
+
+![All five published groupings scored against one known truth, on both mechanisms](figures/fig12_methods.png)
 
 **On a real tape it all looks fine.** Eleven sessions of BTCUSDT, 8.8 million
 aggTrades merged into 5.0 million market orders: at the paper's own settings the
