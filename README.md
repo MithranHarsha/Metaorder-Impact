@@ -190,10 +190,20 @@ the truth. And one of the five methods, the size-informed proxy, is implemented
 from a paragraph of prose rather than pseudocode, so its instability across
 mechanisms is the robust part and its particular numbers are not.
 
-Reproduce with the binaries above; redraw with
-`python scripts/make_figures.py`. The real-data arm needs the archives first,
-which the script checksums before extracting - no account and no API key, these
-are static files:
+Every number above regenerates from source with one command, which also
+redraws the figures:
+
+```sh
+scripts/reproduce.sh
+```
+
+It carries the exact arguments each run was made with, because several of them
+are not the binaries' defaults and a bare run quietly replaces a long run with
+a short one. If anything under `results/` changes afterwards, the code changed.
+
+The real-data arm is the one piece it leaves out, since the archives are large
+and not committed. The fetch script checksums each one before extracting, and
+needs no account and no API key:
 
 ```sh
 scripts/fetch_binance.sh BTCUSDT 2026-11-01 2026-11-11 spot data/raw
