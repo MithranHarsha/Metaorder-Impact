@@ -1,5 +1,7 @@
 #include <impact/sim/latent_book.hpp>
 
+#include <impact/detail/random.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -293,14 +295,14 @@ void apply_book_price_path(const LatentBookParams& params, Tape& tape,
   }
 
   std::mt19937_64 rng(params.flow.seed == 0 ? 0x9e3779b9ULL : params.flow.seed * 2654435761ULL);
-  std::normal_distribution<double> news(0.0, params.sigma_xi);
+  detail::Gaussian news;
   const double log_p0 = std::log(params.initial_price);
   double cumulative = 0.0;
   double previous = 0.0;
   double worst_return = 0.0;
   for (std::size_t i = 0; i < n; ++i) {
     if (params.sigma_xi > 0.0) {
-      cumulative += news(rng);
+      cumulative += news(rng, 0.0, params.sigma_xi);
     }
     const double log_price = log_p0 + cumulative + displacement[i];
     if (i > 0) {

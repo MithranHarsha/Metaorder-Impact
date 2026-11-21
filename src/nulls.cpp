@@ -1,5 +1,7 @@
 #include <impact/nulls.hpp>
 
+#include <impact/detail/random.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -94,10 +96,10 @@ Tape random_walk_prices(const Tape& tape, const std::uint64_t seed) {
   const double sd = var > 0.0 ? std::sqrt(var) : 0.0;
 
   std::mt19937_64 rng(seed == 0 ? 0x5bd1e995ULL : seed);
-  std::normal_distribution<double> step(0.0, sd);
+  detail::Gaussian step;
   double log_price = std::log(out.front().price > 0.0 ? out.front().price : 1.0);
   for (auto& trade : out) {
-    log_price += step(rng);
+    log_price += step(rng, 0.0, sd);
     trade.price = std::exp(log_price);
   }
   return out;

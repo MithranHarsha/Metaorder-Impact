@@ -1,5 +1,7 @@
 #include <impact/sim/flow.hpp>
 
+#include <impact/detail/random.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -78,8 +80,8 @@ Tape generate_flow(const FlowParams& params, FlowSummary* const summary) {
 
   std::mt19937_64 rng(params.seed == 0 ? 0x9e3779b97f4a7c15ULL : params.seed);
   std::exponential_distribution<double> noise_gap(noise_rate);
-  std::exponential_distribution<double> meta_gap(params.metaorder_rate);
-  std::normal_distribution<double> log_vol(params.vol_log_mean, params.vol_log_sd);
+  detail::Gaussian gaussian;
+  detail::Exponential gap;
   std::uniform_real_distribution<double> unit(0.0, 1.0);
   std::uniform_real_distribution<double> phi_draw(params.phi_min, params.phi_max);
 
@@ -107,7 +109,7 @@ Tape generate_flow(const FlowParams& params, FlowSummary* const summary) {
     }
     Trade trade;
     trade.ts_ns = static_cast<std::int64_t>(t * ns);
-    trade.qty = std::exp(log_vol(rng));
+    trade.qty = std::exp(gaussian(rng, params.vol_log_mean, params.vol_log_sd));
     trade.sign = unit(rng) < 0.5 ? static_cast<std::int8_t>(1) : static_cast<std::int8_t>(-1);
     trade.true_metaorder = kNoMetaorder;
     tape.push_back(trade);
@@ -118,8 +120,9 @@ Tape generate_flow(const FlowParams& params, FlowSummary* const summary) {
   std::int64_t n_child_trades = 0;
   if (params.metaorder_rate > 0.0) {
     std::exponential_distribution<double> meta_proposal(params.metaorder_rate * peak);
-    for (double start = seasonal ? meta_proposal(rng) : meta_gap(rng); start < horizon;
-         start += seasonal ? meta_proposal(rng) : meta_gap(rng)) {
+    for (double start = seasonal ? meta_proposal(rng) : gap(rng, params.metaorder_rate);
+         start < horizon;
+         start += seasonal ? meta_proposal(rng) : gap(rng, params.metaorder_rate)) {
       if (seasonal && keep(rng) * peak > profile(start)) {
         continue;  // thinned out
       }
@@ -150,7 +153,7 @@ Tape generate_flow(const FlowParams& params, FlowSummary* const summary) {
         }
         Trade trade;
         trade.ts_ns = static_cast<std::int64_t>(t * ns);
-        trade.qty = std::exp(log_vol(rng));
+        trade.qty = std::exp(gaussian(rng, params.vol_log_mean, params.vol_log_sd));
         trade.sign = sign;
         trade.true_metaorder = id;
         tape.push_back(trade);

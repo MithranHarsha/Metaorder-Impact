@@ -1,6 +1,8 @@
 #include <impact/detail/fft.hpp>
 #include <impact/sim/propagator.hpp>
 
+#include <impact/detail/random.hpp>
+
 #include <cmath>
 #include <random>
 #include <stdexcept>
@@ -55,11 +57,11 @@ void apply_price_path(const PropagatorParams& params, Tape& tape,
 
   const double log_p0 = std::log(params.initial_price);
   std::mt19937_64 rng(news_seed);
-  std::normal_distribution<double> news(0.0, params.sigma_xi);
+  detail::Gaussian news;
   double cumulative_news = 0.0;
   for (std::size_t i = 0; i < n; ++i) {
     if (params.sigma_xi > 0.0) {
-      cumulative_news += news(rng);
+      cumulative_news += news(rng, 0.0, params.sigma_xi);
     }
     log_price[i] += log_p0 + cumulative_news;
     tape[i].price = std::exp(log_price[i]);
