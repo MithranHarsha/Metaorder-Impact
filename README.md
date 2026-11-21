@@ -1,5 +1,8 @@
 # metaorder-impact
 
+[![build and test](https://github.com/MithranHarsha/Metaorder-Impact/actions/workflows/ci.yml/badge.svg)](https://github.com/MithranHarsha/Metaorder-Impact/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **A simulation audit of a published method for measuring market impact without
 private data.** Not a trading system. It builds markets whose true answer is set
 by construction, runs the published method on them blind, and reports what comes
@@ -209,3 +212,9 @@ needs no account and no API key:
 scripts/fetch_binance.sh BTCUSDT 2026-11-01 2026-11-11 spot data/raw
 build/release/run_binance data/raw BTCUSDT results
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The Binance archives the real-data arm reads are
+Binance's own and are not redistributed here; the fetch script downloads them
+from their public endpoint.
