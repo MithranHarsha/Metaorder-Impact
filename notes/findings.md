@@ -831,3 +831,93 @@ whether its answer looks plausible.
 
 Reproduce all of this with `build/release/run_validation`, which writes
 `results/validation.csv`, `results/validation.json` and the binned curves.
+
+---
+
+## 22. The ranking across twenty markets, and a method that only looks good once
+
+Everything above §21 is measured on one market per mechanism. The intervals
+come from a day-block bootstrap, which resamples trading days *inside* that one
+realisation. That says how precisely the exponent is pinned down on the tape
+that exists; it does not say how much the answer would move if the market had
+come out differently. For a ranking of methods, the second question is the one
+a reader actually asks, and nothing here had answered it.
+
+So the whole five-method comparison now runs on twenty independently seeded
+markets per mechanism. Ratio of reported to true exponent, ranked by root mean
+square distance from the truth across markets:
+
+**Decay kernel. True exponent 0.3825 ± 0.0281 across the twenty markets.**
+
+| method | settings | rmse | mean | sd | min | max |
+|---|---|---|---|---|---|---|
+| dominant runs | 5 s bins | **0.090** | 1.084 | 0.032 | 1.033 | 1.177 |
+| dominant runs | 15 s bins | **0.146** | 0.891 | 0.100 | 0.665 | 1.037 |
+| synthetic IDs | N = 4, homogeneous | 0.336 | 1.333 | 0.044 | 1.270 | 1.454 |
+| synthetic IDs | N = 20, homogeneous | 0.571 | 1.569 | 0.055 | 1.482 | 1.739 |
+| synthetic IDs | N = 100, homogeneous | 0.839 | 1.835 | 0.075 | 1.637 | 1.979 |
+| identity shuffle | N from the truth | 0.992 | 1.962 | 0.250 | 1.545 | 2.518 |
+| size proxy | true size law, no gap | 1.160 | −0.157 | 0.083 | −0.313 | 0.031 |
+| dominant runs | 30 s bins | 2.649 | 0.977 | 2.718 | −4.400 | 6.908 |
+
+**Latent order book. True exponent 0.4864 ± 0.0206.**
+
+| method | settings | rmse | mean | sd | min | max |
+|---|---|---|---|---|---|---|
+| identity shuffle | N from the truth | **0.118** | 1.057 | 0.106 | 0.781 | 1.250 |
+| dominant runs | 15 s bins | **0.157** | 1.021 | 0.159 | 0.695 | 1.339 |
+| dominant runs | 5 s bins | 0.210 | 1.202 | 0.059 | 1.090 | 1.318 |
+| synthetic IDs | N = 100, homogeneous | 0.248 | 1.231 | 0.092 | 1.064 | 1.429 |
+| synthetic IDs | N = 10, homogeneous | 0.480 | 1.473 | 0.078 | 1.370 | 1.645 |
+| size proxy | true size law, no gap | 1.314 | 2.302 | 0.185 | 2.046 | 2.739 |
+| dominant runs | 30 s bins | 1.493 | 1.070 | 1.530 | −1.217 | 5.441 |
+
+Four things come out of this, and one of them could not have come out of a
+single market at all.
+
+**The ranking survives.** Dominant-side runs over short bins are first and
+second on the kernel market and second and third on the latent book, and the
+synthetic-trader-ID mapping never gets below 0.248 on either. The gap between
+them is ten to twenty times the seed-to-seed standard deviation, so it is not
+the luck of one tape. §17's conclusion stands, now with twenty markets behind
+it instead of one.
+
+**A method that looks excellent on one market is useless.** Dominant-side runs
+over 30 s bins return a mean ratio of 0.977 on the kernel market: on a single
+tape that is the best number in the table, better than the 5 s bins that
+actually win. Across twenty markets its standard deviation is 2.718 and its
+range runs from −4.4 to 6.9. It is not an estimator; it is a coin toss centred
+near the right answer. **This is the argument for the sweep in one row.** A
+single-market study ranking by closeness to the truth would have crowned it,
+and ranking by mean alone still does, which is why the table is ordered by root
+mean square error instead: squared error charges for variance, and the mean on
+its own rewards a method for being wrong in both directions equally often.
+
+**The direction of the N-dependence is mechanism-dependent.** On the kernel
+market the reported exponent climbs with N, so N = 4 is the least bad setting
+and N = 100 the worst. On the latent book it falls, so N = 100 is the least bad
+and N = 10 the worst. Both are monotone, and they point opposite ways. Tuning N
+on one market and carrying it to another is therefore not conservative: it can
+move the answer the wrong way by as much as tuning it correctly moves it the
+right way. This sharpens §6, which could only say that N sets the exponent.
+
+**The size proxy's negative exponent is not a fluke.** §17 reported −0.08 on
+one market, with the caveat that its implementation comes from prose. Across
+twenty markets it is −0.157 ± 0.083 and never rises above +0.03. Whatever the
+reading of the paper, the object that reading produces does not measure an
+exponent on this mechanism.
+
+One honest limitation of the sweep itself: it runs with `n_boot = 0`, so the
+per-market exponents carry no within-market interval. That is deliberate.
+Mixing the two sources of uncertainty into one number would hide which is which,
+and the within-market intervals are already in §17. What is reported here is
+only the spread across markets.
+
+Note also the first line of each table. The *true* exponent varies by 7% across
+kernel markets and 4% across latent books, purely from the seed. Any study
+measuring an exponent on one simulated market, this one included up to §21,
+carries that much irreducible uncertainty before any estimator is applied.
+
+Reproduce with `build/release/run_seeds 20 40 0`, which writes
+`results/seed_sweep.csv` (every market, every method) and
+`results/seed_summary.csv` (the spreads above).

@@ -39,7 +39,7 @@ target_compile_options(impact PRIVATE
 # Fast math is deliberately NOT enabled: reproducibility across seeds and
 # platforms matters more than the last few percent of speed.
 
-foreach(app run_validation run_methods run_latent run_identification run_psi run_estimators run_checks run_binance)
+foreach(app run_validation run_methods run_seeds run_latent run_identification run_psi run_estimators run_checks run_binance)
   add_executable(${app} apps/${app}.cpp)
   target_link_libraries(${app} PRIVATE impact)
 endforeach()

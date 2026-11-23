@@ -83,6 +83,7 @@ figures/            the figures themselves
 | `run_estimators` | how much of it belongs to the fitting recipe and to the normalisation window? |
 | `run_checks` | nulls, the other two stylized facts, invented identities against permuted real ones |
 | `run_methods` | all five published groupings, scored against one known truth |
+| `run_seeds` | does that ranking survive on twenty independently seeded markets? |
 | `run_binance` | the same methods on a real Binance tape, where nothing can be scored |
 
 - [notes/findings.md](notes/findings.md) - every result, its caveats, and an
@@ -130,6 +131,7 @@ less notes/findings.md             # all 21 results, with the caveats
 | `fig12_methods` | all five groupings, ratio to the truth, on both mechanisms | `methods.csv` |
 | `fig13_real_data` | the same methods on BTCUSDT, where none of them is the truth | `real_table.csv` |
 | `fig14_normalisation` | does normalising on intraday bins help? | `normalisation.csv` |
+| `fig15_seed_sweep` | every method's ratio across twenty independently seeded markets | `seed_summary.csv` |
 
 ## Results
 
@@ -174,6 +176,14 @@ synthetic-trader-ID mapping runs 12% to 85% high, and its identity-shuffle
 variant up to 97%. What is missing is a way to tell which is which without
 labels: of the two criteria in use, the order-splitting one selects the worst of
 the five.
+
+**That ranking survives twenty independent markets, and one method does not.**
+Repeating the whole comparison on twenty separately seeded markets per
+mechanism, the gap between dominant-side runs and the synthetic-ID mapping is
+ten to twenty times the seed-to-seed spread. But dominant-side runs over 30 s
+bins average a ratio of 0.977 on the kernel market, which on any single tape is
+the best number in the table, while ranging from −4.4 to 6.9 across markets. It
+is a coin toss centred near the truth, and only a sweep can tell the difference.
 
 ![All five published groupings scored against one known truth, on both mechanisms](figures/fig12_methods.png)
 

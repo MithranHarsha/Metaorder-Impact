@@ -883,6 +883,83 @@ def fig14(data: dict, out: Path) -> None:
 # ---------------------------------------------------------------------- driver
 
 
+# -------------------------------------------------------------------------- 15
+
+
+@figure("fig15_seed_sweep", ("seed_summary.csv",))
+def fig15(data: dict, out: Path) -> None:
+    """Every method's ratio to the truth across twenty independent markets."""
+    df = data["seed_summary.csv"]
+    df = df[(df.method != "oracle") & (df.n_comparable > 1)].copy()
+    df["label"] = df.method + "  " + df.settings
+
+    # Rank by the kernel market's error so both panels share one row order and
+    # the eye can follow a method across them.
+    rank = (
+        df[df.simulator == "propagator"]
+        .sort_values("rmse_from_truth", ascending=False)
+        .set_index("label")
+        .rmse_from_truth
+    )
+    order = [name for name in rank.index if name in set(df.label)]
+    if not order:
+        return
+
+    clip_lo, clip_hi = -0.6, 2.8
+    fig, axes = plt.subplots(
+        1, 2, figsize=(9.2, 0.26 * len(order) + 1.9), sharey=True
+    )
+    panels = (
+        (axes[0], "propagator", "decay kernel", style.CATEGORICAL[0]),
+        (axes[1], "latent_book", "latent order book", style.CATEGORICAL[1]),
+    )
+    for ax, simulator, title, colour in panels:
+        sub = df[df.simulator == simulator].set_index("label")
+        ax.axvline(1.0, color=style.REFERENCE, lw=1.0, ls="--")
+        for i, name in enumerate(order):
+            if name not in sub.index:
+                continue
+            row = sub.loc[name]
+            lo = max(row.min_ratio, clip_lo)
+            hi = min(row.max_ratio, clip_hi)
+            # The full range across markets, so a method that is unbiased on
+            # average but wild cannot hide behind its mean.
+            ax.plot([lo, hi], [i, i], "-", color=colour, lw=2.4, alpha=0.32,
+                    solid_capstyle="butt")
+            ax.plot([row.mean_ratio], [i], "o", color=colour, markersize=5,
+                    markeredgecolor=style.SURFACE, markeredgewidth=0.8)
+            for value, edge, marker in (
+                (row.min_ratio, clip_lo, "<"), (row.max_ratio, clip_hi, ">")
+            ):
+                if (marker == "<" and value < clip_lo) or (marker == ">" and value > clip_hi):
+                    ax.plot([edge], [i], marker, color=colour, markersize=4.5)
+        ax.set_xlim(clip_lo, clip_hi)
+        ax.set_xlabel("exponent reported / true exponent")
+        ax.set_title(title, loc="left", fontsize=9)
+        ax.grid(axis="y", visible=False)
+
+    axes[0].set_yticks(range(len(order)))
+    axes[0].set_yticklabels(order, fontsize=7)
+    axes[0].set_ylim(-0.8, len(order) - 0.2)
+    fig.suptitle(
+        "The same comparison on twenty independently seeded markets",
+        x=0.0,
+        ha="left",
+        fontsize=11,
+    )
+    fig.text(
+        0.0,
+        -0.02,
+        "Dot is the mean ratio across markets; bar is the full range; arrowheads mark a "
+        "range running off the axis.\nDominant-side runs over 30 s bins average near the "
+        "truth and span -4.4 to 6.9: a coin toss, not an estimator.",
+        fontsize=7.5,
+        color=style.INK_MUTED,
+        va="top",
+    )
+    save(fig, out, "fig15_seed_sweep")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=Path("results"))

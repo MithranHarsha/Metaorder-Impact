@@ -14,6 +14,7 @@
 //
 // Usage: run_methods [n_days] [n_boot] [out_dir]
 
+#include "methods.hpp"
 #include "study.hpp"
 
 #include <impact/grouping.hpp>
@@ -31,124 +32,6 @@
 #include <string>
 #include <vector>
 
-namespace {
-
-/// One way of grouping a tape, with the settings it was run at.
-struct Candidate {
-  std::string method;
-  std::string settings;
-  std::function<std::vector<impact::Metaorder>(const impact::Tape&)> group;
-};
-
-struct Scored {
-  Candidate candidate;
-  study::Arm arm;
-  impact::LmfCheck lmf;
-  double impact_loss = 0.0;     ///< distance from the square root with the usual prefactor
-  double splitting_loss = 0.0;  ///< distance from the Lillo-Mike-Farmer relation
-  double own_x_lo = 0.0;        ///< the 10th and 90th percentile of the sizes it produces
-  double own_x_hi = 0.0;
-  bool comparable = true;       ///< false when its metaorders miss the shared window entirely
-};
-
-/// Every grouping on offer, at a ladder of settings.
-std::vector<Candidate> candidates(const impact::sim::FlowParams& truth) {
-  std::vector<Candidate> out;
-
-  for (const std::int32_t n : {4, 10, 20, 40, 100}) {
-    for (const auto f : {impact::FreqDist::Homogeneous, impact::FreqDist::PowerLaw}) {
-      impact::MappingParams mapping;
-      mapping.n_traders = n;
-      mapping.freq = f;
-      mapping.seed = 99;
-      out.push_back({"synthetic_ids", "N=" + std::to_string(n) + "," + study::freq_name(f),
-                     [mapping](const impact::Tape& tape) {
-                       return impact::reconstruct(tape, impact::assign_trader_ids(tape, mapping),
-                                                  mapping);
-                     }});
-    }
-  }
-
-  // The size-informed proxy, run twice: once handed the market's real size law,
-  // which is what its own paper does, and once handed a wrong one. The gap
-  // between those two is how much of its performance is borrowed from knowing
-  // the answer.
-  for (const double mu : {truth.child_tail_mu, 1.0, 2.5}) {
-    // gap = 0 disables the threshold; 40 trades is about four mean child gaps
-    // at the participation rates in play, which is what the paper specifies and
-    // which turns out never to bind; 4 is tight enough that it does.
-    for (const std::int64_t gap : {std::int64_t{0}, std::int64_t{40}, std::int64_t{4}}) {
-      impact::SizeProxyParams proxy;
-      proxy.size_tail_mu = mu;
-      proxy.size_min = truth.child_min;
-      proxy.size_max = truth.child_max;
-      proxy.max_gap_trades = gap;
-      proxy.seed = 77;
-      const bool informed = std::abs(mu - truth.child_tail_mu) < 1e-12;
-      out.push_back({"size_proxy",
-                     "mu=" + std::to_string(mu).substr(0, 4) +
-                         (informed ? "(true)" : "(wrong)") + ",gap=" + std::to_string(gap),
-                     [proxy](const impact::Tape& tape) {
-                       return impact::group_size_proxy(tape, proxy);
-                     }});
-    }
-  }
-
-  for (const double seconds : {5.0, 15.0, 30.0, 60.0, 300.0}) {
-    impact::DominantRunParams runs;
-    runs.bin_seconds = seconds;
-    out.push_back({"dominant_runs", "bin=" + std::to_string(static_cast<int>(seconds)) + "s",
-                   [runs](const impact::Tape& tape) {
-                     return impact::group_dominant_runs(tape, runs);
-                   }});
-  }
-
-  return out;
-}
-
-Scored score(const Candidate& candidate, const impact::Tape& tape,
-             const std::vector<impact::DayStats>& days, const impact::FitConfig& cfg) {
-  Scored scored;
-  scored.candidate = candidate;
-  const auto metaorders = candidate.group(tape);
-  const auto obs = impact::measure(metaorders, days, {});
-  scored.own_x_lo = study::quantile_x(obs, 0.10);
-  scored.own_x_hi = study::quantile_x(obs, 0.90);
-  scored.lmf = impact::lmf_check(tape, metaorders);
-
-  // A method whose metaorders are all far larger or far smaller than the window
-  // the other arms are compared over cannot be scored on it, and saying so is a
-  // result: dominant-side runs over long bins swallow most of the session, so
-  // the objects they call metaorders are not the same kind of object. The
-  // alternative - fitting each method over its own support - is the comparison
-  // error this study exists to avoid.
-  try {
-    scored.arm = study::summarise(obs, metaorders, cfg);
-  } catch (const std::exception&) {
-    scored.comparable = false;
-    scored.arm = study::Arm{};
-    scored.arm.fit.delta = std::numeric_limits<double>::quiet_NaN();
-    scored.arm.fit.delta_lo = scored.arm.fit.delta;
-    scored.arm.fit.delta_hi = scored.arm.fit.delta;
-    scored.arm.fit.Y = scored.arm.fit.delta;
-    scored.arm.n_metaorders = static_cast<std::int64_t>(metaorders.size());
-    scored.impact_loss = std::numeric_limits<double>::infinity();
-    scored.splitting_loss = std::numeric_limits<double>::infinity();
-    return scored;
-  }
-
-  // What an analyst with no labels can check: does it look like a square root
-  // with the usual prefactor, and does it satisfy the order-splitting relation?
-  const double d = scored.arm.fit.delta - 0.5;
-  const double y = scored.arm.fit.Y > 0.0 ? std::log(scored.arm.fit.Y / 0.5) : 10.0;
-  scored.impact_loss = std::sqrt(d * d + 0.25 * y * y);
-  scored.splitting_loss = std::isfinite(scored.lmf.residual)
-                              ? std::abs(scored.lmf.residual)
-                              : std::numeric_limits<double>::infinity();
-  return scored;
-}
-
-}  // namespace
 
 int main(int argc, char** argv) {
   try {
@@ -164,52 +47,13 @@ int main(int argc, char** argv) {
     study::Table picks({"simulator", "criterion", "method", "settings", "delta", "delta_lo",
                         "delta_hi", "Y", "oracle_delta", "ratio_to_oracle", "lmf_residual"});
 
-    struct Market {
-      std::string name;
-      impact::Tape tape;
-      impact::sim::FlowParams flow;
-    };
-    std::vector<Market> markets;
-
-    {
-      impact::sim::PropagatorParams params;
-      params.beta = 0.5;
-      params.n_days = n_days;
-      params.vol_log_sd = 0.0;
-      params.seed = 7;
-      markets.push_back({"propagator", impact::sim::simulate(params), params.flow()});
-    }
-    {
-      impact::sim::LatentBookParams params;
-      params.flow = impact::sim::default_latent_flow();
-      params.flow.n_days = std::max(n_days * 7, 100);
-      params.flow.seed = 7;
-      markets.push_back({"latent_book", impact::sim::simulate(params), params.flow});
-    }
+    const auto markets = methods::markets(n_days, 7);
 
     for (const auto& market : markets) {
-      const auto days = impact::day_stats(market.tape);
-      const auto oracle_mo = impact::oracle_metaorders(market.tape);
-      const auto oracle_obs = impact::measure(oracle_mo, days, {});
-
-      impact::MappingParams reference;
-      reference.n_traders = 20;
-      reference.seed = 99;
-      const auto reference_obs = impact::measure(
-          impact::reconstruct(market.tape, impact::assign_trader_ids(market.tape, reference),
-                              reference),
-          days, {});
-      const study::Window window = study::matched_window(oracle_obs, reference_obs);
-
-      impact::FitConfig cfg;
-      cfg.n_bins = 12;
-      cfg.n_boot = n_boot;
-      cfg.seed = 3;
-      cfg.x_min = window.lo;
-      cfg.x_max = window.hi;
-
-      const study::Arm oracle = study::summarise(oracle_obs, oracle_mo, cfg);
-      const impact::LmfCheck oracle_lmf = impact::lmf_check(market.tape, oracle_mo);
+      const methods::Evaluation ev = methods::evaluate(market, n_boot);
+      const study::Arm& oracle = ev.oracle;
+      const impact::LmfCheck& oracle_lmf = ev.oracle_lmf;
+      const study::Window& window = ev.window;
 
       std::cout << "\n=== " << market.name << " ===\n"
                 << "truth: delta " << std::fixed << std::setprecision(4) << oracle.fit.delta
@@ -224,26 +68,10 @@ int main(int argc, char** argv) {
                   << oracle.fit.delta_lo << oracle.fit.delta_hi << oracle.fit.Y
                   << oracle.fit.delta << 1.0 << oracle_lmf.gamma << oracle_lmf.mu
                   << oracle_lmf.residual << 0.0 << std::abs(oracle_lmf.residual) << true
-                  << study::quantile_x(oracle_obs, 0.10) << study::quantile_x(oracle_obs, 0.90)
+                  << ev.oracle_x_lo << ev.oracle_x_hi
                   << oracle.n_metaorders << oracle.mean_children << window.lo << window.hi;
 
-      // The identity shuffle is its own candidate but needs the true labels to
-      // build, so it is added here rather than in the ladder.
-      std::vector<Scored> scored;
-      {
-        std::int32_t n_labels = 0;
-        const auto ids = impact::shuffled_true_labels(market.tape, 21, &n_labels);
-        impact::MappingParams shuffle = reference;
-        shuffle.n_traders = n_labels;
-        Candidate candidate{"identity_shuffle", "N=" + std::to_string(n_labels) + "(true)",
-                            [ids, shuffle](const impact::Tape& tape) {
-                              return impact::reconstruct(tape, ids, shuffle);
-                            }};
-        scored.push_back(score(candidate, market.tape, days, cfg));
-      }
-      for (const auto& candidate : candidates(market.flow)) {
-        scored.push_back(score(candidate, market.tape, days, cfg));
-      }
+      const std::vector<methods::Scored>& scored = ev.scored;
 
       for (const auto& s : scored) {
         const double ratio =
@@ -269,10 +97,10 @@ int main(int argc, char** argv) {
 
       // --- the two criteria, and what each one selects ---
       for (const auto& [criterion, loss] :
-           {std::pair<std::string, double Scored::*>{"impact_facts", &Scored::impact_loss},
-            std::pair<std::string, double Scored::*>{"order_splitting",
-                                                     &Scored::splitting_loss}}) {
-        const Scored* best = nullptr;
+           {std::pair<std::string, double methods::Scored::*>{"impact_facts", &methods::Scored::impact_loss},
+            std::pair<std::string, double methods::Scored::*>{"order_splitting",
+                                                     &methods::Scored::splitting_loss}}) {
+        const methods::Scored* best = nullptr;
         for (const auto& s : scored) {
           if (!s.comparable) {
             continue;

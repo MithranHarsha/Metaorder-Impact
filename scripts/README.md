@@ -58,6 +58,8 @@ without the build going red.
 | `profile_summary.csv` | `run_checks` | the concavity exponent and what survives to four durations |
 | `identity_shuffle.csv` | `run_checks` | invented identities against permuted real ones |
 | `methods.csv` | `run_methods` | all five published groupings against one known truth |
+| `seed_sweep.csv` | `run_seeds` | the same comparison on each of twenty independently seeded markets |
+| `seed_summary.csv` | `run_seeds` | each method's spread across those markets: mean, sd, range and rms distance from the truth |
 | `method_selection.csv` | `run_methods` | what each label-free tuning criterion selects, and what it delivers |
 | `normalisation.csv` | `run_estimators` | whole-session against intraday normalisation, on a flat tape and a profiled one |
 | `real_table.csv` | `run_binance` | the same methods on a real Binance tape, with no truth to score against |
@@ -80,6 +82,7 @@ without the build going red.
 | `fig12_methods` | all five groupings, ratio to the truth, on both mechanisms |
 | `fig13_real_data` | the same methods on BTCUSDT, where none of them is the truth |
 | `fig14_normalisation` | does normalising on intraday bins help? |
+| `fig15_seed_sweep` | every method's ratio across twenty markets, mean and full range |
 
 ## Style
 

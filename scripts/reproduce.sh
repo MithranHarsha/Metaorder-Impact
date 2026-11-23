@@ -42,6 +42,12 @@ run run_estimators          40     120
 run run_checks              40     150
 run run_methods             40     120
 
+# The seed sweep is the slow one: twenty markets per mechanism, about seven
+# minutes, against three for everything above. It is in here anyway, because a
+# ranking of methods that nobody can regenerate is not a ranking.
+#   binary        n_seeds  n_days  n_boot
+run run_seeds            20      40       0
+
 # run_binance is deliberately not here. It needs the Binance archives, which
 # are large and not committed, so it would fail on a clean checkout. Fetch them
 # and run it by hand when the real-data arm needs refreshing:
