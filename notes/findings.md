@@ -561,11 +561,16 @@ regressor, while this one is heteroskedastic - its variance falls with `n`.
 
 Two things fall out that are worth more than the correction itself.
 
-- **It cannot be applied inside a fit window at all.** Restricting to the
-  matched window truncates the spread of the true size while leaving the
-  measurement error untouched, so `τ²` (0.58) comes out larger than the observed
-  variance of `log x` (0.26) and the reliability ratio goes negative. That is
-  reported rather than patched over.
+- **It has to be computed over the full range, not inside the fit window.**
+  Restricting to the matched window truncates the spread of the *true* size
+  while leaving the measurement error untouched, which inflates the error's
+  share of the remaining variance and drives the reliability ratio negative - a
+  correction that divides by it then returns nonsense. Computing `τ²` and
+  `Var(log x)` over the whole sample instead is what the code does, and the
+  numbers it reports are `τ² = 0.533` against `Var(log x) = 0.950`, so the
+  reliability ratio is 0.439 and the correction is usable. The windowed variant
+  is not in `results/eiv.csv`, because the code no longer computes it; the point
+  is why it must not.
 - **For reconstructed metaorders the reliability ratio is 0.04.** They have two
   or three children each, so **96% of the variance in their size variable is
   measurement error**. No correction can rescue a regressor that noisy, and the
