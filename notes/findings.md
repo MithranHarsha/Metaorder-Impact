@@ -155,7 +155,9 @@ Both rows are the arguments `scripts/reproduce.sh` uses, which is the point of
 quoting them: an earlier version of this table gave 4.3 s and 54 MB for the
 latent stage, which is what the binary does at its *default* 100 sessions. That
 is the same trap the reproduce script exists to close, and it caught this table
-too.
+too. The wall times are on an otherwise idle machine and are the softer of the
+two columns - the same validation stage takes about 50 s when something else is
+using the cores. Peak RSS is reproducible to a couple of percent.
 
 The price path is an overlap-add FFT convolution against the truncated kernel,
 so cost is O(N log L) and the working set follows the kernel rather than the

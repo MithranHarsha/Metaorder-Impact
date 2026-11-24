@@ -95,9 +95,12 @@ scripts/reproduce.sh          # every number, then every figure (~10 min)
 
 `reproduce.sh` carries the exact arguments each run was made with, because
 several are not the binaries' defaults and a bare run quietly replaces a long
-run with a short one. If anything under `results/` changes afterwards, the code
-changed. Numbers are computed in C++ and written to `results/` before any figure
-is drawn; the Python scripts draw and never compute.
+run with a short one. Twenty-seven of the thirty files in `results/` come back
+bit for bit; the other three are the real-data table, which needs archives that
+are not committed, and two files from an earlier revision that no current binary
+writes. If anything else changes, the code changed. Numbers are computed in C++
+and written to `results/` before any figure is drawn; the Python scripts draw and
+never compute.
 
 <details>
 <summary><b>The nine experiments, the layout, and the real-data arm</b></summary>
@@ -116,11 +119,12 @@ is drawn; the Python scripts draw and never compute.
 
 ```
 include/impact/   types, reconstruct, grouping, measure, estimate, nulls,
-                  stylized, sim/ (flow, propagator, latent_book), data/
+                  stylized, io, sim/ (flow, propagator, latent_book), data/,
+                  detail/
 src/              implementations
 apps/             one binary per experiment, plus study.hpp and methods.hpp
                   shared so two binaries cannot disagree about a method
-tests/            GoogleTest, 96 cases, one file per module
+tests/            GoogleTest, 96 cases in nine files
 notes/            the research - findings, method, related work
 scripts/          reproduce.sh, fetch_binance.sh, figure scripts
 results/          every number the notes and figures quote
