@@ -117,9 +117,11 @@ substitution bites ([method.md §8 Q5](method.md)).
 
 Lillo-Mike-Farmer predicts that power-law metaorder lengths with tail exponent µ
 give trade-sign autocorrelation `C(l) ~ l^(−γ)` with `γ = µ − 1`. At µ = 1.5 the
-simulator returns γ ≈ 0.54 against a predicted 0.5, fitted over lags 4 to 256.
-Nothing in the construction imposes this; it falls out of the Pareto child
-counts. Tested in `Flow.SignCorrelationDecaysWithTheLilloMikeFarmerExponent`.
+simulator returns **γ = 0.514** against a predicted 0.5, fitted over lags 4 to
+256. Nothing in the construction imposes this; it falls out of the Pareto child
+counts. Measured and printed by
+`Flow.SignCorrelationDecaysWithTheLilloMikeFarmerExponent`, whose own assertion
+is the much looser ±0.2.
 
 That γ ≈ 0.5 also matches what real equity tapes show, and it is the input the
 propagator's own `β = (1−γ)/2` relation needs, so the simulated market is
@@ -139,10 +141,19 @@ assumes, which makes it the right setting for validating the price machinery.
 
 ## 5. Performance
 
-25.8M trades in 5.3 s at 2.6 GB peak, single-threaded, on an M-series laptop.
+Single-threaded throughout, on an M-series laptop. Measured on the two heaviest
+stages of `scripts/reproduce.sh`, which is what anyone can repeat:
+
+| stage | wall time | peak RSS |
+|---|---|---|
+| `run_validation` (28 tapes of 3.46M trades, plus the sweeps) | 33.3 s | 773 MB |
+| `run_latent` (300 sessions, both mechanisms on one flow) | 4.3 s | 54 MB |
+
 The price path is an overlap-add FFT convolution against the truncated kernel,
 so cost is O(N log L) and the working set follows the kernel rather than the
-tape. The target was tens of millions of trades in minutes.
+tape. A one-off stress run during development reached 25.8M trades in a single
+tape at about 2.6 GB, which is the scale the design was aimed at; that run is
+not one of the committed stages, so the table above is what is reproducible.
 
 Memory is the binding constraint, not time: the tape itself is 40 bytes a trade
 and `std::stable_sort` wants a second copy. Beyond ~50M trades it would be worth
@@ -311,10 +322,10 @@ Both simulators draw their order flow from the same generator with the same
 seed, so the two tapes have identical times, signs, sizes and true labels and
 differ **only** in how that flow is priced. 300 sessions, matched fit window:
 
-| | oracle δ (truth) | reconstructed δ, N = 4 → 100 | ratio |
+| | oracle δ (truth) | reconstructed δ, range over N and F | ratio |
 |---|---|---|---|
-| decay kernel, β = 0.5 | 0.193 [0.165, 0.225] | 0.223 → 0.269 | 1.14 – 1.39 |
-| latent order book | 0.523 [0.473, 0.578] | 0.619 → 0.754 | 1.09 – 1.44 |
+| decay kernel, β = 0.5 | 0.193 [0.165, 0.225] | 0.217 → 0.269 | 1.12 – 1.39 |
+| latent order book | 0.523 [0.473, 0.578] | 0.572 → 0.754 | 1.09 – 1.44 |
 
 Two things to take from it. The latent book's **measured** oracle exponent is
 0.523, consistent with its structural 1/2 - unlike Simulator A, where the
@@ -412,11 +423,11 @@ afterwards, and the answer is not "it gets everything wrong".
 
 | | oracle | reconstructed |
 |---|---|---|
-| execution-profile exponent | 0.40 | 0.70 |
-| impact remaining at 4 durations | 0.2 | 0.3 |
+| execution-profile exponent | 0.41 | 0.71 |
+| impact remaining at 4 durations | 0.15 | 0.33 |
 
 The **shape** is recovered: both profiles are concave and both decay. But the
-execution-profile exponent is overstated by a factor of 1.75 - the same factor
+execution-profile exponent is overstated by a factor of 1.74 - the same factor
 as the impact law itself in §6. That coherence is worth more than either number
 alone: the bias is a single distortion of the size-to-impact relationship
 showing up in two measurements of it, not two unrelated errors.
@@ -738,7 +749,7 @@ using it alone would publish:
 | synthetic trader IDs | N = 4, equal rates | 0.590 [0.392, 0.789] |
 | dominant-side runs | 5 s bins | 0.507 [0.407, 0.644] |
 | dominant-side runs | 60 s bins | 0.722 [0.653, 0.820] |
-| size-informed proxy | tight gap | 1.505 [0.894, 1.895] |
+| size-informed proxy | C/φ = 4, as published | 1.505 [0.894, 1.895] |
 
 **At the paper's own settings the method lands on the square root: 0.488, with
 an interval that covers 1/2 comfortably.** On real data that reads as a
@@ -842,19 +853,27 @@ exponent falls monotonically as the true exponent falls:
 
 | β | oracle δ | reconstructed δ | ratio |
 |---|---|---|---|
-| 0.2 | 0.555 | 0.627 | 1.13 |
-| 0.4 | 0.383 | 0.418 | 1.09 |
-| 0.5 | 0.311 | 0.326 | 1.05 |
-| 0.6 | 0.248 | 0.247 | 1.00 |
-| 0.7 | 0.195 | 0.181 | 0.93 |
-| 0.8 | 0.153 | 0.128 | 0.84 |
+| 0.2 | 0.550 | 0.626 | 1.14 |
+| 0.3 | 0.460 | 0.518 | 1.13 |
+| 0.4 | 0.379 | 0.418 | 1.10 |
+| 0.5 | 0.305 | 0.328 | 1.07 |
+| 0.6 | 0.242 | 0.251 | 1.04 |
+| 0.7 | 0.190 | 0.187 | 0.99 |
+| 0.8 | 0.147 | 0.135 | 0.92 |
 
 So in the realistic regime the method is not uniformly biased in one direction.
-It over-estimates steep exponents, under-estimates shallow ones, and is exactly
-right at one point - here near β = 0.6 - that depends on N, on F and on the
-volume distribution. A method whose error changes sign across the range cannot
-be corrected by a single calibration factor, and cannot be sanity-checked by
-whether its answer looks plausible.
+It over-estimates steep exponents, under-estimates shallow ones, and passes
+through exactly right somewhere between β = 0.6 and β = 0.7, at a point that
+depends on N, on F and on the volume distribution. The second seed puts the
+crossing in the same place, with ratios of 1.12 at β = 0.2 and 0.90 at β = 0.8
+against 1.14 and 0.92 here. A method whose error changes sign across the range
+cannot be corrected by a single calibration factor, and cannot be
+sanity-checked by whether its answer looks plausible.
+
+The effect is milder than an earlier draft of this section reported, which had
+the ratio reaching 0.84 by β = 0.8 rather than 0.92. Those numbers came from a
+25-session run that was later replaced by the 40-session default; the sign
+change survives the correction, the magnitude is smaller.
 
 Reproduce all of this with `build/release/run_validation`, which writes
 `results/validation.csv`, `results/validation.json` and the binned curves.

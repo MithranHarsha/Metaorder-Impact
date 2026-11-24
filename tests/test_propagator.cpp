@@ -313,6 +313,11 @@ TEST(Flow, DeterministicScheduleSuppressesShortLagCorrelation) {
   const double c1_poisson = lag1_sign_autocorrelation(simulate(poisson));
   const double c1_metronome = lag1_sign_autocorrelation(simulate(metronome));
 
+  // Printed because findings.md quotes these two numbers and the assertions
+  // below only bound them. A reader checking the note should be able to see
+  // the measured values without editing the test.
+  std::cout << "[ lag-1 sign autocorrelation ] poisson " << c1_poisson
+            << ", metronome " << c1_metronome << '\n';
   EXPECT_GT(c1_poisson, 10.0 * c1_metronome);
   EXPECT_LT(c1_metronome, 0.01);
 }
@@ -356,6 +361,10 @@ TEST(Flow, SignCorrelationDecaysWithTheLilloMikeFarmerExponent) {
   const double gamma = -(n * sxy - sx * sy) / (n * sxx - sx * sx);
 
   const double predicted = p.child_tail_mu - 1.0;
+  // Printed for the same reason: findings.md §3 quotes gamma, and the
+  // tolerance below is far wider than the number it quotes.
+  std::cout << "[ sign-correlation exponent ] gamma " << gamma << ", predicted "
+            << predicted << '\n';
   EXPECT_NEAR(gamma, predicted, 0.2) << "gamma = " << gamma << ", mu - 1 = " << predicted;
 }
 
