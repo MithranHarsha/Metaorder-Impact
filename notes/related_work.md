@@ -47,16 +47,23 @@ What it does, from §5 "The puzzling effectiveness of proxy metaorders":
 So the authors have shown: *a parameter-informed proxy recovers δ = 0.5 when the
 truth is 0.5, with a known drift toward linear at small sizes.*
 
-**The algorithm above is read off their prose, and that bounds what our §17 can
-say about this method.** It is described in a paragraph; there is no pseudocode
-and no reference implementation. Two things it leaves open - whether `C = 4φ` is
-counted in trades or in clock time, and what becomes of a proxy the threshold
-closes early - move the exponent our implementation reports by more than the
-choice of market mechanism does. Our rows for it are therefore a test of this
-reading of it. The finding that survives either reading is that no setting of it
-is consistent across the two mechanisms; the particular values are not. Before
-the result is used against that paper, read their §5 directly rather than
-through this note. See [findings.md §17](findings.md).
+**Checked against their §5 and its Algorithm 2.** Two things this note
+previously flagged as open are now settled, and not the way it guessed.
+
+- An early-closed proxy **is kept** at the size it reached. When the gap breaks
+  the threshold the loop stops, the trades already assigned keep their proxy ID,
+  and the next unassigned trade starts a new one. Our implementation already did
+  this, so that was never a judgement call on our side.
+- The threshold is **ambiguous in their paper**, not in our reading of it. They
+  set `C = 4φ` and then compare the observed gap against `C/φ`, which is 4 and
+  carries no time unit; the two are never reconciled. `s_max` for the size draw
+  is not stated either.
+
+So the row to quote against them is the literal `C/φ = 4`, returning 0.62 and
+1.68 - wrong in both directions by a factor of three between mechanisms, with no
+sign change. The negative exponent belongs to the variant with the threshold
+disabled, which is not their specification. See
+[findings.md §17](findings.md).
 
 ## 2. arXiv:2502.16246 §4.2 - the strongest competing claim
 
@@ -268,9 +275,7 @@ limitations paragraph at the end.
   methods, no labels and therefore no truth - which is the point of including
   it. At the published settings the published method returns 0.488.
   [findings.md §20](findings.md).
-- **Still to do.** Read 2509.05065 §5 against the size-proxy implementation
-  before its two rows are quoted anywhere, because that one is built from prose
-  and the ambiguities change the number; more than one asset and more than a
-  fortnight on the real side; an activity profile taken from data rather than
+- **Still to do.** More than one asset and more than a fortnight on the real
+  side; an activity profile taken from data rather than
   from a cosine; and the fractional latent book of 1704.02638 if a second
   mechanism with a *tunable* exponent is ever wanted.

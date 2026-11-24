@@ -590,8 +590,8 @@ over a shared size window, on both mechanisms:
 | identity shuffle | N from the truth | 1.97 | 1.09 |
 | synthetic trader IDs | N = 20, equal rates | 1.59 | 1.47 |
 | synthetic trader IDs | N = 100, equal rates | 1.85 | 1.12 |
-| size-informed proxy | true size law, tight gap | 0.62 | 1.68 |
-| size-informed proxy | true size law, no gap | −0.08 | 2.07 |
+| size-informed proxy | true size law, C/φ = 4 (as published) | 0.62 | 1.68 |
+| size-informed proxy | true size law, threshold disabled | −0.08 | 2.07 |
 
 Truths: 0.400 for the kernel market, 0.500 for the latent book.
 
@@ -603,31 +603,36 @@ should be said as loudly as the critical ones.
 
 Two further things fall out.
 
-**The size-informed proxy is the least stable of the five.** It returns −0.08 on
-one mechanism and 2.07 on the other, from the same code with the same settings.
-Handing it the market's true size law barely helps: swapping µ = 1.5 for a wrong
-µ = 1.0 moves it less than changing the inter-trade gap threshold does. Its own
-paper reports that it works, and on their generator it presumably does; it does
-not transport.
+**The size-informed proxy is the least stable of the five.** At the threshold
+its own paper specifies it returns 0.62 on one mechanism and 1.68 on the other:
+44% low here, 66% high there, a factor of three apart from the same code with
+the same settings. Handing it the market's true size law barely helps - swapping
+µ = 1.5 for a wrong µ = 1.0 moves it less than the threshold does. Its own paper
+reports that it works, and on their generator it presumably does; it does not
+transport.
 
-**How much of that rests on a reading of their prose.** 2509.05065 describes
-this proxy in a paragraph, not in pseudocode: split by side, draw a size from
-the metaorder size law, group the next `s` same-side trades, close early if the
-next one is further away than `C = 4φ`. The implementation here is that
-sentence turned into code, and the sentence leaves at least two things open -
-whether the threshold is counted in trades or in clock time, and whether a
-proxy it closes early is kept at the size it reached or thrown away. Both
-matter more than anything else about the method: the row with the threshold
-binding returns 0.62 and 1.68, the row without it returns −0.08 and 2.07, and
-those are the same algorithm differing only in that choice. (This code keeps an
-early-closed proxy.) So these two rows rank *one reading* of the method. The
-instability is robust to the reading - no setting of it is consistent across
-the two mechanisms, which is the claim §18 leans on - but the two particular
-numbers are not a measurement of the published algorithm in the way the other
-four rows are. Before any of this is quoted against that paper, read their §5
-directly rather than through this note. The other four methods do not have the
-problem: each is specified tightly enough in its own paper to implement without
-a judgement call.
+**Checked against their §5, which settles one ambiguity and confirms another.**
+This note previously flagged two things their description leaves open. Reading
+2509.05065 §5 and its Algorithm 2 directly resolves the first and shows the
+second is genuinely unresolved *in their paper* rather than in my reading.
+
+- **Resolved: an early-closed proxy is kept.** When the gap breaks the
+  threshold the loop stops, the trades already assigned keep their proxy ID,
+  and the next unassigned trade starts a new one. Nothing is discarded. That is
+  what this code does, so no judgement call was involved.
+- **Still open, and open in the source: what the threshold means.** They set
+  `C = 4φ` and compare the observed gap against `C/φ`, which is 4 and is not a
+  time. The paper does not reconcile the two, and `s_max` for the size draw is
+  never given either.
+
+The row labelled `C/φ = 4` is the literal reading of what they write, and it is
+the one that should be quoted against them: 0.62 and 1.68. **The negative
+exponent belongs to the variant with the threshold switched off, which is not
+their specification**, and earlier drafts of this note led with it. That was
+wrong and is corrected here and in §22. What survives either reading is that no
+setting of this method is consistent across the two mechanisms, which is the
+claim §18 leans on. The other four methods are specified tightly enough in their
+own papers to implement without a judgement call.
 
 **Bin width is a free parameter that the method does not admit to having.**
 Dominant-side runs are excellent at 5-15 s and fall apart by 30 s, and at 60 s
@@ -639,10 +644,20 @@ comparison error this whole project exists to avoid.
 
 ## 18. Which tuning criterion misleads, which Goliath & Gebbie could not say
 
-They report that reconstruction settings tuned to reproduce metaorder impact
-conflict with settings tuned to reproduce order splitting, on JSE data, and
-cannot say which is wrong. Both criteria are label-free, so both can be applied
-here - and here the truth is known.
+They grid-search reconstruction settings on 239 JSE stocks and score each
+against metaorder impact stylised facts and against the Lillo-Mike-Farmer
+relation. Settings that minimise the impact error give a poor LMF fit; settings
+that minimise the LMF discrepancy recover the relation, but, as their v2 puts
+it, that "establishes compatibility within the reconstruction class rather than
+an independent test". Their conclusion is that recovering aggregate impact
+stylised facts alone is insufficient to identify LMF-consistent order
+splitting. They do not say which criterion to trust, because on real data
+nothing tells them. Both criteria are label-free, so both can be applied here -
+and here the truth is known.
+
+(Checked against arXiv:2602.19590v2, revised 3 September 2026. The earlier
+duplicate submission at 2608.30999 was withdrawn as an accident and should not
+be cited.)
 
 The impact criterion is "does it look like a square root with a prefactor near
 1/2"; the splitting criterion is "does the Lillo-Mike-Farmer relation γ = µ − 1
@@ -654,6 +669,12 @@ hold between the sign autocorrelation and the reconstructed size tail".
 | decay kernel | order splitting | size proxy, true µ, no gap | −0.033 | **−0.08** |
 | latent book | impact facts | dominant runs, 15 s | 0.524 | **1.05** |
 | latent book | order splitting | size proxy, wrong µ, no gap | 0.977 | 1.95 |
+
+One caveat on reading the table: on both mechanisms the splitting criterion
+lands on the size proxy with its threshold switched off, which §17 now records
+as a variant rather than that paper's own specification. The criterion is still
+choosing the worst member of the ladder it was given, which is the point; it is
+not choosing the published algorithm.
 
 **The order-splitting criterion is the one that misleads**, and badly: on both
 mechanisms it selects the size-informed proxy at settings that return an
@@ -779,13 +800,14 @@ Stated conservatively, because the temptation to overclaim here is large.
 6. **Simulator A's intraday profile is a cosine.** Real activity is not, and the
    de-seasonalising arm of [§19](#19-the-normalisation-window-is-not-where-the-bias-lives)
    is only as realistic as that shape.
-7. **One of the five methods is implemented from prose rather than pseudocode.**
-   The size-informed proxy's rows in
-   [§17](#17-all-five-published-groupings-scored-against-one-truth) rank a
-   reading of a paragraph in 2509.05065, and the reading moves the number by
-   more than the market does. Its *instability* across mechanisms survives
-   either reading; its two particular values are not a measurement of that
-   paper's algorithm, and should not be quoted as one.
+7. **One of the five methods has an ambiguity in its own specification.**
+   2509.05065 sets the size proxy's threshold as `C = 4φ` and then compares
+   against `C/φ`, which is 4 and is not a time; `s_max` for the size draw is
+   never given. The row quoted against them is the literal reading, `C/φ = 4`,
+   which returns 0.62 and 1.68. The variant with the threshold disabled returns
+   a negative exponent, and is not their specification. Checked against their
+   §5; the separate question of whether an early-closed proxy is kept is
+   settled there, and this implementation matches it.
 
 **What changed in this revision.** Two limitations came off the list. All five
 published groupings are now implemented and scored against the same known truth
@@ -906,11 +928,14 @@ on one market and carrying it to another is therefore not conservative: it can
 move the answer the wrong way by as much as tuning it correctly moves it the
 right way. This sharpens §6, which could only say that N sets the exponent.
 
-**The size proxy's negative exponent is not a fluke.** §17 reported −0.08 on
-one market, with the caveat that its implementation comes from prose. Across
-twenty markets it is −0.157 ± 0.083 and never rises above +0.03. Whatever the
-reading of the paper, the object that reading produces does not measure an
-exponent on this mechanism.
+**The size proxy is stably wrong at the threshold its paper specifies.** At
+`C/φ = 4`, the literal reading of 2509.05065 §5, it returns 0.564 ± 0.040 on
+the kernel market and 1.661 ± 0.076 on the latent book: a factor of three apart
+across mechanisms, tight within each, and nowhere near the truth in either.
+With the threshold switched off - a variant, not their specification - it goes
+to −0.157 ± 0.083 and never rises above +0.03, so the negative exponent is not
+a fluke of one seed either. But the number to quote against that paper is 0.56
+against 1.66, not the negative one.
 
 One honest limitation of the sweep itself: it runs with `n_boot = 0`, so the
 per-market exponents carry no within-market interval. That is deliberate.

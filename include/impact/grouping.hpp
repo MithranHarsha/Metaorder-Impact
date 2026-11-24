@@ -27,13 +27,16 @@ namespace impact {
 /// it is why a result from it says less than it appears to - which is testable
 /// here by feeding it a size law the market does not have.
 ///
-/// It is also the one method here built from a paragraph of prose rather than
-/// pseudocode, and the prose leaves two things open: whether the inter-trade
-/// threshold is counted in trades or in clock time, and whether a proxy the
-/// threshold closes early is kept at the size it reached or thrown away. Both
-/// are exposed below because the answer moves the measured exponent more than
-/// anything else about this method. This implementation keeps an early-closed
-/// proxy, subject to the usual minimum child count.
+/// Its threshold is ambiguous in the source rather than in the reading of it.
+/// 2509.05065 sets C = 4*phi and then compares the observed gap against C/phi,
+/// which is 4 and carries no time unit, and never reconciles the two; s_max for
+/// the size draw is not given either. Both forms are therefore exposed below,
+/// because the answer moves the measured exponent more than anything else about
+/// this method: max_gap_trades = 4 is the literal reading and the one to quote,
+/// while disabling the threshold is a variant that returns a negative exponent.
+/// What their section 5 does settle is that a proxy closed early by the
+/// threshold is kept at the size it reached rather than discarded, which is
+/// what this code does, subject to the usual minimum child count.
 struct SizeProxyParams {
   double size_tail_mu = 1.5;        ///< psi(s) ~ s^(-1-mu), the truncated Pareto tail
   std::int64_t size_min = 2;

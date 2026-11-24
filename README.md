@@ -77,9 +77,11 @@ agreement hides at most a 1.20× difference in the truth.
   labels demonstrates the problem; it does not measure the exponent.
 - **Both simulators are mine.** Two mechanisms, but nobody else's generator.
   The strongest remaining objection.
-- **One of the five methods is implemented from prose.** The size-informed proxy
-  is a paragraph, not pseudocode. Its instability across mechanisms is robust;
-  its particular numbers rank one reading of it.
+- **One of the five methods is ambiguous in its own specification.** The
+  size-informed proxy's threshold is written `C = 4φ` and then applied as
+  `C/φ`, which is 4 and is not a time. At the literal reading it returns 0.62
+  on one mechanism and 1.68 on the other, which is what should be quoted
+  against that paper.
 
 The full list, and everything behind it, is in
 [notes/findings.md](notes/findings.md).
