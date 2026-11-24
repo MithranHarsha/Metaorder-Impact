@@ -257,7 +257,7 @@ limitations paragraph at the end.
   while the synthetic-trader-ID mapping this study set out to examine is 12-85%
   high, its identity-shuffle variant 9-97% high, and 2509.05065's size-informed
   proxy returns anything between −0.08 and
-  2.07 times the truth depending on the market - that last one being the method
+  2.06 times the truth depending on the market - that last one being the method
   whose spec is a paragraph of prose, so its instability is the robust part and
   its two values are not. See [findings.md §17](findings.md).
 - **Goliath & Gebbie's tension, resolved.** Both of their criteria are

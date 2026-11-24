@@ -4,7 +4,7 @@
 one command. It holds the exact arguments each run was made with: the binaries
 all take `[n_days] [n_boot]`, several of the committed runs use something other
 than the defaults, and running one bare replaces a long run with a short one
-with no error. Twenty-five of the twenty-eight files in `results/` come back
+with no error. Twenty-seven of the thirty files in `results/` come back
 bit for bit; the other three are the real-data table, which needs archives that
 are not committed, and the two files from an earlier revision noted below.
 

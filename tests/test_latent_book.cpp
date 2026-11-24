@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iostream>
 #include <vector>
 
 namespace {
@@ -96,6 +97,10 @@ TEST(LatentBook, IsolatedMetaorderIsSquareRoot) {
   for (const double phi : {1.0, 0.3, 0.1}) {
     double worst = 0.0;
     const double exponent = fitted_exponent(params, phi, &worst);
+    // Printed because the notes quote these two numbers, and the assertions
+    // below are deliberately much looser bands than the values they bound.
+    std::cout << "[ latent book ] phi " << phi << ", fitted exponent " << exponent
+              << ", worst deviation from sqrt(2Q/L) " << worst << '\n';
     EXPECT_NEAR(exponent, 0.5, 0.01)
         << "the latent book has no exponent parameter; 1/2 is structural. phi = " << phi;
     EXPECT_LT(worst, 0.08) << "impact should match sqrt(2Q/L), not merely scale like it. phi = "

@@ -18,11 +18,11 @@ better than a factor of two, stably across seeds:
 
 | β | 1 − β | oracle δ, x = Q/V_D | oracle δ, x = n/trades_D |
 |---|---|---|---|
-| 0.3 | 0.70 | 0.363 ± 0.004 | 0.628 ± 0.008 |
-| 0.4 | 0.60 | 0.299 ± 0.003 | 0.521 ± 0.007 |
-| 0.5 | 0.50 | 0.241 ± 0.003 | 0.421 ± 0.005 |
-| 0.6 | 0.40 | 0.191 ± 0.002 | 0.336 ± 0.004 |
-| 0.7 | 0.30 | 0.149 ± 0.002 | 0.266 ± 0.002 |
+| 0.3 | 0.70 | 0.3631 ± 0.0044 | 0.6304 ± 0.0100 |
+| 0.4 | 0.60 | 0.2989 ± 0.0027 | 0.5212 ± 0.0072 |
+| 0.5 | 0.50 | 0.2409 ± 0.0017 | 0.4224 ± 0.0044 |
+| 0.6 | 0.40 | 0.1911 ± 0.0004 | 0.3363 ± 0.0029 |
+| 0.7 | 0.30 | 0.1495 ± 0.0016 | 0.2656 ± 0.0010 |
 
 20 sessions per run, three seeds, 100 day-block bootstrap resamples; spread is
 across seeds. The numbers are in `results/oracle_sweep.csv`, from the sweep over
@@ -33,7 +33,8 @@ pinned by `OracleRecovery.*` in `tests/test_oracle_recovery.cpp`.
 ## 2. But the oracle exponent is not 1 − β, and the gap is mostly measurement
 
 `1 − β` is the closed form for one metaorder in a silent market, and the
-simulator reproduces it to 1e-13 on a hand-built tape
+simulator reproduces it to 1e-13 on a hand-built tape, and to 1e-11 for a
+metaorder long enough to cross the blocked transform
 (`ClosedForm.*` in `tests/test_propagator.cpp`). On a full tape, measured the way
 the square-root law is normally measured, it comes back well below. Three
 separate effects, in order of size:
@@ -56,8 +57,9 @@ One tape, one fit range, two choices of size variable
 The count-based fit is untouched - same impacts, same counts - while the
 volume-based fit loses almost half its slope. With equal volumes the question
 does not arise: `Q ∝ n` exactly, so the two cells are the same fit, and it
-returns 0.423 on the same kind of tape (`results/validation.csv`). That
-collapse is the clean confirmation, and it is locked in by
+returns 0.419 and 0.423 on the two seeds of the same kind of tape
+(`results/validation.csv`). That collapse is the clean confirmation, and it is
+locked in by
 `OracleRecovery.VolumeDispersionAttenuates*`. The two columns are deliberately
 not put side by side here: they come from different runs, and comparing fits
 taken over different supports is the error this project exists to point at.
@@ -146,8 +148,14 @@ stages of `scripts/reproduce.sh`, which is what anyone can repeat:
 
 | stage | wall time | peak RSS |
 |---|---|---|
-| `run_validation` (28 tapes of 3.46M trades, plus the sweeps) | 33.3 s | 773 MB |
-| `run_latent` (300 sessions, both mechanisms on one flow) | 4.3 s | 54 MB |
+| `run_validation 40 150` (28 tapes of 3.46M trades, plus the sweeps) | 32 s | 750 MB |
+| `run_latent 300 150` (300 sessions, both mechanisms on one flow) | 15.7 s | 200 MB |
+
+Both rows are the arguments `scripts/reproduce.sh` uses, which is the point of
+quoting them: an earlier version of this table gave 4.3 s and 54 MB for the
+latent stage, which is what the binary does at its *default* 100 sessions. That
+is the same trap the reproduce script exists to close, and it caught this table
+too.
 
 The price path is an overlap-add FFT convolution against the truncated kernel,
 so cost is O(N log L) and the working set follows the kernel rather than the
@@ -210,14 +218,14 @@ against a known truth, it does not. Same tape, same window, truth
 
 | N | homogeneous F | power law F (α=2) |
 |---|---|---|
-| 4 | 0.576 (×1.36) | 0.561 (×1.33) |
+| 4 | 0.576 (×1.36) | 0.561 (×1.32) |
 | 10 | 0.665 (×1.57) | 0.614 (×1.45) |
 | 20 | 0.730 (×1.73) | 0.652 (×1.54) |
 | 40 | 0.779 (×1.84) | 0.673 (×1.59) |
 | 100 | 0.817 (×1.93) | 0.693 (×1.64) |
 
 The returned exponent rises monotonically with N and spans 0.58 to 0.82 across
-the range the paper itself uses, a swing of about 45%. Power-law frequencies
+the range the paper itself uses, a swing of about 42%. Power-law frequencies
 return consistently less than homogeneous ones at the same N. This sweep stops
 at N = 100; `results/identification_grid.csv` carries the same comparison from
 N = 2 to N = 400 against its own truth of 0.4397, where it runs from 0.595 to a
@@ -315,8 +323,10 @@ This was the open question §8 of the first draft called the critical path, and
 it is now closed. Simulator B is a latent order book: impact comes from
 consuming locally linear latent liquidity, so `I(Q) = √(2Q/L)` and **δ_true =
 1/2 is structural**, not a parameter. The engine reproduces that closed form to
-within 2% over the whole size range and at every participation rate, with a
-fitted exponent of 0.4998 to 0.5001 (`LatentBook.IsolatedMetaorderIsSquareRoot`).
+within 2.3% over the whole size range at full participation, widening to 6.1% at
+φ = 0.1 where the book has longest to diffuse, with a fitted exponent of 0.4998
+to 0.5001 at every participation rate
+(`LatentBook.IsolatedMetaorderIsSquareRoot`, which prints all three).
 
 Both simulators draw their order flow from the same generator with the same
 seed, so the two tapes have identical times, signs, sizes and true labels and
@@ -365,7 +375,7 @@ Same tapes, same mapping, ratio of reconstructed to true exponent:
 |---|---|---|---|
 | 0.2 | 1.61 | 0.97 | 2.04 |
 | 0.4 | 1.52 | 0.94 | 1.76 |
-| 0.6 | 1.35 | 0.92 | 1.46 |
+| 0.6 | 1.35 | 0.92 | 1.45 |
 | 0.8 | 1.12 | 0.92 | 1.22 |
 
 **At ψ = 1 with dispersed sizes the reconstruction is nearly unbiased** - 3% to
@@ -405,8 +415,11 @@ fit on a null can fail outright, and "the fit threw" is a weaker statement than
 | prices replaced by a random walk | oracle | 0.0001 | 0.9 |
 | prices replaced by a random walk | reconstructed | −0.0001 | −2.8 |
 
-The fitted exponents on the nulls are −2.37, −1.79 and a failure to converge,
-which is the correct behaviour: there is no power law there to find. Two
+The fitted exponents on the nulls are −2.37 with the sides permuted, −1.79 with
+the chronology permuted, and on the random-walk tape 4.28 for the oracle and a
+failure to converge for the reconstruction. All four are the correct behaviour:
+there is no power law there to find, and a fit that lands on −2.4 or +4.3 with
+an interval spanning twenty units is a fit reporting exactly that. Two
 qualifications. The random-walk reconstruction is the one null that does not sit
 flat on zero - it reaches −2.8 standard errors, so what the nulls show is impact
 collapsing by two orders of magnitude in t, not vanishing identically. And the
@@ -485,11 +498,12 @@ selects, and report the exponent it delivers.
 | 0.8 | 0.258 | 0.49 | 131 | 0.52 | 0.272 [0.220, 0.336] | 1.05 |
 
 There is a second finding here that was not expected. **The reconstruction
-inflates the prefactor as well**, by factors of 2 to 11, so in a market whose
-true `Y` is already 1/2 the criterion mostly **cannot be satisfied at any N** -
-only at β = 0.8 does `Y` come down far enough to cross. Where it can be
-satisfied it delivers an exponent 1.05 times the truth; at the closest
-attainable `N` elsewhere, 1.26 to 1.37 times.
+inflates the prefactor as well.** At the `N` where its `Y` is smallest, the
+reconstruction still returns 2 to 8 times the true prefactor for every β up to
+0.7, so in a market whose true `Y` is already 1/2 the criterion mostly **cannot
+be satisfied at any N** - only at β = 0.8 does `Y` come down far enough to
+cross. Where it can be satisfied it delivers an exponent 1.05 times the truth;
+at the closest attainable `N` elsewhere, 1.26 to 1.37 times.
 
 Caveat to carry with these numbers: `Y` depends on the `σ_D` convention (here
 the intraday range, following eq. 1), and the kernel calibration lands the true
@@ -602,7 +616,7 @@ over a shared size window, on both mechanisms:
 | synthetic trader IDs | N = 20, equal rates | 1.59 | 1.47 |
 | synthetic trader IDs | N = 100, equal rates | 1.85 | 1.12 |
 | size-informed proxy | true size law, C/φ = 4 (as published) | 0.62 | 1.68 |
-| size-informed proxy | true size law, threshold disabled | −0.08 | 2.07 |
+| size-informed proxy | true size law, threshold disabled | −0.08 | 2.06 |
 
 Truths: 0.400 for the kernel market, 0.500 for the latent book.
 
@@ -616,7 +630,7 @@ Two further things fall out.
 
 **The size-informed proxy is the least stable of the five.** At the threshold
 its own paper specifies it returns 0.62 on one mechanism and 1.68 on the other:
-44% low here, 66% high there, a factor of three apart from the same code with
+38% low here, 68% high there, a factor of 2.7 apart from the same code with
 the same settings. Handing it the market's true size law barely helps - swapping
 µ = 1.5 for a wrong µ = 1.0 moves it less than the threshold does. Its own paper
 reports that it works, and on their generator it presumably does; it does not
@@ -923,10 +937,13 @@ single market at all.
 
 **The ranking survives.** Dominant-side runs over short bins are first and
 second on the kernel market and second and third on the latent book, and the
-synthetic-trader-ID mapping never gets below 0.248 on either. The gap between
-them is ten to twenty times the seed-to-seed standard deviation, so it is not
-the luck of one tape. §17's conclusion stands, now with twenty markets behind
-it instead of one.
+synthetic-trader-ID mapping never gets below 0.248 on either. Comparing the
+winner with the best synthetic-ID setting on each mechanism, the gap in mean
+ratio is 0.249 on the kernel market and 0.210 on the latent book - 5.7 and 1.3
+seed-to-seed standard deviations, or 21 and 5 standard errors of the difference
+over twenty markets. So it is not the luck of one tape, and the margin is
+comfortable on the kernel market and merely clear on the latent book. §17's
+conclusion stands, now with twenty markets behind it instead of one.
 
 **A method that looks excellent on one market is useless.** Dominant-side runs
 over 30 s bins return a mean ratio of 0.977 on the kernel market: on a single
@@ -940,9 +957,11 @@ mean square error instead: squared error charges for variance, and the mean on
 its own rewards a method for being wrong in both directions equally often.
 
 **The direction of the N-dependence is mechanism-dependent.** On the kernel
-market the reported exponent climbs with N, so N = 4 is the least bad setting
-and N = 100 the worst. On the latent book it falls, so N = 100 is the least bad
-and N = 10 the worst. Both are monotone, and they point opposite ways. Tuning N
+market the reported exponent climbs with N, monotonically over the five
+settings, so N = 4 is the least bad and N = 100 the worst. On the latent book it
+falls, so N = 100 is the least bad and N = 10 the worst - not quite monotonically
+there, since the mean ratio rises from 1.454 at N = 4 to 1.473 at N = 10 before
+falling to 1.231. The two trends point opposite ways. Tuning N
 on one market and carrying it to another is therefore not conservative: it can
 move the answer the wrong way by as much as tuning it correctly moves it the
 right way. This sharpens §6, which could only say that N sets the exponent.
